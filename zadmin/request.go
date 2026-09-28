@@ -270,7 +270,7 @@ func (s *ZAdmin) GetAllMailboxesRequest(serverId string) (*zimbraAdmin.GetAllMai
 	return &resp, nil
 }
 
-func (s *ZAdmin) GetServerRequest(id string, name string, applyConfig bool, attrs zimbraCommon.StringList) (*zimbraAdmin.GetServerResponse, error) {
+func (s *ZAdmin) GetServerRequest(id string, name string, attrs zimbraCommon.StringList, applyConfig bool) (*zimbraAdmin.GetServerResponse, error) {
 	by := zimbraCommon.NewByIdOrNameNode(id, name)
 
 	req, resp := zimbraAdmin.NewGetServerRequest(by, applyConfig, attrs)

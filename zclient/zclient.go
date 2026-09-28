@@ -194,8 +194,8 @@ func (s *ZClient) GetAllServers(service string) ([]ZServer, error) {
 	return servers, nil
 }
 
-func (s *ZClient) GetServer(id string, name string, isApplyConfig bool, attrs []string) (*ZServer, error) {
-	resp, err := s.ZAdminClient.GetServerRequest(id, name, isApplyConfig, attrs)
+func (s *ZClient) GetServer(id string, name string, attrs []string, isApplyConfig bool) (*ZServer, error) {
+	resp, err := s.ZAdminClient.GetServerRequest(id, name, attrs, isApplyConfig)
 
 	if err != nil {
 		log.Println(err)
