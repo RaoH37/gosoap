@@ -578,7 +578,7 @@ func TestGetServerRequest(t *testing.T) {
 
 	attrs := []string{}
 
-	resp, err := zcs.GetServerRequest("", server_name, true, attrs)
+	resp, err := zcs.GetServerRequest("", server_name, attrs, true)
 
 	if err != nil {
 		t.Fatalf("%v", err)
