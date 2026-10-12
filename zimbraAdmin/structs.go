@@ -662,3 +662,27 @@ type MboxResponse struct {
 	LastSoapAccess int    `json:"lastSoapAccess"`
 	NewMessages    int    `json:"newMessages"`
 }
+
+type RecalculateMailboxCountsRequest struct {
+	Content RecalculateMailboxCountsRequestContent `json:"RecalculateMailboxCountsRequest"`
+}
+
+type RecalculateMailboxCountsRequestContent struct {
+	Urn  string                       `json:"_jsns"`
+	Mbox RecalculateMailboxCountsMbox `json:"mbox"`
+}
+
+type RecalculateMailboxCountsMbox struct {
+	ID string `json:"id"`
+}
+
+type RecalculateMailboxCountsResponse struct {
+	Content struct {
+		Mbox []RecalculateMailboxCountsMboxResponse `json:"mbox"`
+	} `json:"RecalculateMailboxCountsResponse"`
+}
+
+type RecalculateMailboxCountsMboxResponse struct {
+	ID   string `json:"id"`
+	Used int    `json:"used"`
+}

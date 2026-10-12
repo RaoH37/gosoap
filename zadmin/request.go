@@ -435,7 +435,17 @@ func (s *ZAdmin) SearchDirectoryRequest(
 	return &resp, nil
 }
 
-func (s *ZAdmin) SetPassword(id string, newPassword string) error {
+func (s *ZAdmin) SetPasswordRequest(id string, newPassword string) error {
 	req := zimbraAdmin.NewSetPasswordRequest(id, newPassword)
 	return s.invokeWithoutResponse(req)
+}
+
+func (s *ZAdmin) RecalculateMailboxCountsRequest(id string) (*zimbraAdmin.RecalculateMailboxCountsResponse, error) {
+	req, resp := zimbraAdmin.NewRecalculateMailboxCountsRequest(id)
+
+	if err := s.Connector.Invoke(req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
 }

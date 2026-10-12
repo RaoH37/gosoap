@@ -488,3 +488,14 @@ func NewSetPasswordRequest(id string, newPassword string) *SetPasswordRequest {
 		},
 	}
 }
+
+func NewRecalculateMailboxCountsRequest(id string) (*RecalculateMailboxCountsRequest, RecalculateMailboxCountsResponse) {
+	return &RecalculateMailboxCountsRequest{
+		Content: RecalculateMailboxCountsRequestContent{
+			Urn: Urn,
+			Mbox: RecalculateMailboxCountsMbox{
+				ID: id,
+			},
+		},
+	}, RecalculateMailboxCountsResponse{}
+}
