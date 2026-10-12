@@ -818,7 +818,7 @@ func TestSetPasswordRequest(t *testing.T) {
 		return
 	}
 
-	err = zcs.SetPassword(id, newPassword)
+	err = zcs.SetPasswordRequest(id, newPassword)
 
 	if err != nil {
 		t.Fatalf("%v", err)
