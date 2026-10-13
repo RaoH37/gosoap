@@ -40,6 +40,16 @@ func (s *ZMailbox) AuthRequestByPreauth(expires int) (*zimbraAccount.AuthRespons
 	return &resp, nil
 }
 
+func (s *ZMailbox) ChangePasswordRequest(oldPassword string, password string) (*zimbraAccount.ChangePasswordResponse, error) {
+	req, resp := zimbraAccount.NewChangePasswordRequest(zimbraCommon.NewByIdOrNameNode(s.id, s.name), oldPassword, password)
+
+	if err := s.Connector.Invoke(req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
 func (s *ZMailbox) CreateFolderRequest(name string, view zimbraMail.FolderView, parentId string, options func(*zimbraMail.CreateFolderRequest)) (*zimbraMail.CreateFolderResponse, error) {
 	req, resp := zimbraMail.NewCreateFolderRequest(name, view, parentId)
 
