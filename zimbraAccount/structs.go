@@ -201,3 +201,25 @@ type RevokeRightsContent struct {
 type RevokeRightsResponse struct {
 	Content struct{} `json:"RevokeRightsResponse"`
 }
+
+type ChangePasswordRequest struct {
+	Content ChangePasswordRequestContent `json:"ChangePasswordRequest"`
+}
+
+type ChangePasswordRequestContent struct {
+	Urn         string              `json:"_jsns"`
+	Account     zimbraCommon.ByNode `json:"account"`
+	OldPassword string              `json:"oldPassword"`
+	Password    string              `json:"password"`
+	VirtualHost string              `json:"virtualHost,omitempty"`
+	DryRun      bool                `json:"dryRun,omitempty"`
+}
+
+type ChangePasswordResponse struct {
+	Content ChangePasswordResponseContent `json:"ChangePasswordResponse"`
+}
+
+type ChangePasswordResponseContent struct {
+	TOKEN    []AuthResponseToken `json:"authToken"`
+	Lifetime int                 `json:"lifetime"`
+}

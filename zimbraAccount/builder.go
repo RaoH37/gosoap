@@ -62,3 +62,14 @@ func NewGetInfoRequest(rights zimbraCommon.StringList, sections InfoSectionList)
 		Content: content,
 	}, GetInfoResponse{}
 }
+
+func NewChangePasswordRequest(by zimbraCommon.ByNode, oldPassword string, password string) (*ChangePasswordRequest, ChangePasswordResponse) {
+	return &ChangePasswordRequest{
+		Content: ChangePasswordRequestContent{
+			Urn:         Urn,
+			Account:     by,
+			OldPassword: oldPassword,
+			Password:    password,
+		},
+	}, ChangePasswordResponse{}
+}
