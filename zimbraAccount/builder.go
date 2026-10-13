@@ -81,3 +81,11 @@ func NewGetSignaturesRequest() (*GetSignaturesRequest, GetSignaturesResponse) {
 		},
 	}, GetSignaturesResponse{}
 }
+
+func NewGetIdentitiesRequest() (*GetIdentitiesRequest, GetIdentitiesResponse) {
+	return &GetIdentitiesRequest{
+		Content: GetIdentitiesRequestContent{
+			Urn: Urn,
+		},
+	}, GetIdentitiesResponse{}
+}

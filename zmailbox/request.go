@@ -74,6 +74,16 @@ func (s *ZMailbox) GetFolderRequest(view zimbraMail.FolderView) (*zimbraMail.Get
 	return &resp, nil
 }
 
+func (s *ZMailbox) GetIdentitiesRequest() (*zimbraAccount.GetIdentitiesResponse, error) {
+	req, resp := zimbraAccount.NewGetIdentitiesRequest()
+
+	if err := s.Connector.Invoke(req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
 func (s *ZMailbox) GetInfoRequest(rights zimbraCommon.StringList, sections zimbraAccount.InfoSectionList) (*zimbraAccount.GetInfoResponse, error) {
 	req, resp := zimbraAccount.NewGetInfoRequest(rights, sections)
 
