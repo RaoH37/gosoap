@@ -84,6 +84,16 @@ func (s *ZMailbox) GetInfoRequest(rights zimbraCommon.StringList, sections zimbr
 	return &resp, nil
 }
 
+func (s *ZMailbox) GetSignaturesRequest() (*zimbraAccount.GetSignaturesResponse, error) {
+	req, resp := zimbraAccount.NewGetSignaturesRequest()
+
+	if err := s.Connector.Invoke(req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
 func (s *ZMailbox) SearchRequest(types []string, offset int, limit int, query string) (*zimbraMail.SearchResponse, error) {
 	req, resp := zimbraMail.NewSearchRequest(strings.Join(types, ","), offset, limit, query)
 

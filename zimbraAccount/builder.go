@@ -73,3 +73,11 @@ func NewChangePasswordRequest(by zimbraCommon.ByNode, oldPassword string, passwo
 		},
 	}, ChangePasswordResponse{}
 }
+
+func NewGetSignaturesRequest() (*GetSignaturesRequest, GetSignaturesResponse) {
+	return &GetSignaturesRequest{
+		Content: GetSignaturesRequestContent{
+			Urn: Urn,
+		},
+	}, GetSignaturesResponse{}
+}

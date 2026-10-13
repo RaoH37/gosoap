@@ -223,3 +223,17 @@ type ChangePasswordResponseContent struct {
 	TOKEN    []AuthResponseToken `json:"authToken"`
 	Lifetime int                 `json:"lifetime"`
 }
+
+type GetSignaturesRequest struct {
+	Content GetSignaturesRequestContent `json:"GetSignaturesRequest"`
+}
+
+type GetSignaturesRequestContent struct {
+	Urn string `json:"_jsns"`
+}
+
+type GetSignaturesResponse struct {
+	Content struct {
+		Signatures []ZimbraSignature `json:"signature"`
+	} `json:"GetSignaturesResponse"`
+}
