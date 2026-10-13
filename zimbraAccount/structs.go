@@ -71,6 +71,7 @@ type ZimbraIdentity struct {
 	ID        string                  `json:"id,omitempty"`
 	Name      string                  `json:"name"`
 	Attributs []zimbraCommon.NameNode `json:"a,omitempty"`
+	Attrs     map[string]any          `json:"_attrs,omitempty"`
 }
 
 type CreateIdentityResponse struct {
@@ -236,4 +237,18 @@ type GetSignaturesResponse struct {
 	Content struct {
 		Signatures []ZimbraSignature `json:"signature"`
 	} `json:"GetSignaturesResponse"`
+}
+
+type GetIdentitiesRequest struct {
+	Content GetIdentitiesRequestContent `json:"GetIdentitiesRequest"`
+}
+
+type GetIdentitiesRequestContent struct {
+	Urn string `json:"_jsns"`
+}
+
+type GetIdentitiesResponse struct {
+	Content struct {
+		Identities []ZimbraIdentity `json:"identity"`
+	} `json:"GetIdentitiesResponse"`
 }
