@@ -1,9 +1,10 @@
 package zmailbox_test
 
 import (
-	"fmt"
+	"errors"
 	"math/rand"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,65 +14,145 @@ import (
 	"github.com/RaoH37/gosoap/zmailbox"
 )
 
-var url = os.Getenv("GOSOAP_URL")
-var login = os.Getenv("GOSOAP_LOGIN")
-var pwd = os.Getenv("GOSOAP_PWD")
-var domainKey = os.Getenv("GOSOAP_DOMAIN_KEY")
-var token = os.Getenv("GOSOAP_TOKEN")
+const defaultLetters = "abcdefghijklmnopqrstuvwxyz0123456789"
 
-var letters = os.Getenv("GOSOAP_LETTERS")
+const rootFolderId = "1"
+const inboxFolderId = "2"
 
-func RandStringRunes(n int) string {
-	source := rand.NewSource(time.Now().UnixNano())
-	rng := rand.New(source)
+var (
+	mailboxOnce sync.Once
+	mailbox     *zmailbox.ZMailbox
+	mailboxErr  error
+)
+
+// FolderActionRequest is only used to delete the folders created by the tests.
+type FolderActionRequest struct {
+	Content FolderActionRequestContent `json:"FolderActionRequest"`
+}
+
+type FolderActionRequestContent struct {
+	Urn    string             `json:"_jsns"`
+	Action FolderActionAction `json:"action"`
+}
+
+type FolderActionAction struct {
+	ID        string                   `json:"id"`
+	Operation zimbraMail.ItemOperation `json:"op"`
+}
+
+// env returns the value of an environment variable, or skips the test when it is not set.
+func env(t *testing.T, name string) string {
+	t.Helper()
+
+	value := os.Getenv(name)
+
+	if value == "" {
+		t.Skipf("%s is not set", name)
+	}
+
+	return value
+}
+
+func randString(n int) string {
+	letters := os.Getenv("GOSOAP_LETTERS")
+
+	if letters == "" {
+		letters = defaultLetters
+	}
 
 	b := make([]byte, n)
 
 	for i := range b {
-		b[i] = letters[rng.Intn(len(letters))]
+		b[i] = letters[rand.Intn(len(letters))]
 	}
 
-	newStr := string(b)
-
-	fmt.Println(newStr)
-
-	return newStr
+	return string(b)
 }
 
-func NewZMailbox() (zmailbox.ZMailbox, error) {
-	zcs := zmailbox.NewZMailbox(url, true, "", login, pwd, "", testing.Verbose(), time.Second*5, "zsoap", time.Second*30)
+// newTestMailbox returns an authenticated client shared by all the tests.
+func newTestMailbox(t *testing.T) *zmailbox.ZMailbox {
+	t.Helper()
 
-	if len(token) > 0 {
-		zcs.SetToken(token)
-	} else {
-		resp, err := zcs.AuthRequest()
+	url := env(t, "GOSOAP_URL")
+	token := os.Getenv("GOSOAP_TOKEN")
 
-		if testing.Verbose() {
-			fmt.Printf("%v\n", resp)
-		}
-
-		if err != nil {
-			return zcs, err
-		}
-
-		zcs.SetToken(resp.Content.TOKEN[0].Content)
+	if token == "" {
+		env(t, "GOSOAP_LOGIN")
+		env(t, "GOSOAP_PWD")
 	}
 
-	return zcs, nil
+	mailboxOnce.Do(func() {
+		zcs := zmailbox.NewZMailbox(url, true, "", os.Getenv("GOSOAP_LOGIN"), os.Getenv("GOSOAP_PWD"), "", testing.Verbose(), time.Second*5, "zsoap", time.Second*30)
+
+		if token == "" {
+			resp, err := zcs.AuthRequest()
+
+			if err != nil {
+				mailboxErr = err
+				return
+			}
+
+			if len(resp.Content.TOKEN) == 0 {
+				mailboxErr = errors.New("AuthResponse has no token")
+				return
+			}
+
+			token = resp.Content.TOKEN[0].Content
+		}
+
+		zcs.SetToken(token)
+		mailbox = &zcs
+	})
+
+	if mailboxErr != nil {
+		t.Fatalf("auth: %v", mailboxErr)
+	}
+
+	return mailbox
+}
+
+func deleteFolder(zcs *zmailbox.ZMailbox, id string) error {
+	req := &FolderActionRequest{
+		Content: FolderActionRequestContent{
+			Urn: zimbraMail.Urn,
+			Action: FolderActionAction{
+				ID:        id,
+				Operation: zimbraMail.ItemOperationDelete,
+			},
+		},
+	}
+
+	return zcs.Connector.Invoke(req, nil)
+}
+
+func findFolder(folders []zimbraMail.FolderResponse, id string) *zimbraMail.FolderResponse {
+	for i := range folders {
+		if folders[i].ID == id {
+			return &folders[i]
+		}
+
+		if folder := findFolder(folders[i].Folders, id); folder != nil {
+			return folder
+		}
+	}
+
+	return nil
 }
 
 func TestAuth(t *testing.T) {
-	_, err := NewZMailbox()
-	if err != nil {
-		t.Fatalf("%v", err)
+	zcs := newTestMailbox(t)
+
+	if zcs.GetToken() == "" {
+		t.Fatalf("token is empty")
+	}
+
+	if !zcs.IsTokenValid() {
+		t.Errorf("token is not valid")
 	}
 }
 
 func TestGetFolderRequest(t *testing.T) {
-	zcs, err := NewZMailbox()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestMailbox(t)
 
 	resp, err := zcs.GetFolderRequest(zimbraMail.FolderViewMessage)
 
@@ -79,28 +160,31 @@ func TestGetFolderRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-		for _, folder := range resp.Content.Folders {
-			fmt.Printf("%v\n", folder)
-			if len(folder.Folders) > 0 {
-				for _, subfolder := range folder.Folders {
-					fmt.Printf("%v\n", subfolder)
-				}
-			}
-		}
+	if len(resp.Content.Folders) != 1 {
+		t.Fatalf("expected 1 root folder, got %d", len(resp.Content.Folders))
+	}
+
+	root := resp.Content.Folders[0]
+
+	if root.ID != rootFolderId {
+		t.Errorf("expected root folder id %q, got %q", rootFolderId, root.ID)
+	}
+
+	if findFolder(root.Folders, inboxFolderId) == nil {
+		t.Errorf("inbox folder not found")
+	}
+
+	for _, folder := range root.Folders {
+		t.Logf("%s %s (%d subfolders)", folder.ID, folder.AbsFolderPath, len(folder.Folders))
 	}
 }
 
 func TestCreateFolderRequest(t *testing.T) {
-	zcs, err := NewZMailbox()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestMailbox(t)
 
-	name := "test_" + RandStringRunes(6)
+	name := "test_" + randString(6)
 
-	resp, err := zcs.CreateFolderRequest(name, zimbraMail.FolderViewMessage, "1", func(req *zimbraMail.CreateFolderRequest) {
+	resp, err := zcs.CreateFolderRequest(name, zimbraMail.FolderViewMessage, rootFolderId, func(req *zimbraMail.CreateFolderRequest) {
 		req.Content.Folder.Color = 1
 	})
 
@@ -108,16 +192,47 @@ func TestCreateFolderRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
+	if len(resp.Content.Folder) != 1 {
+		t.Fatalf("expected 1 folder in response, got %d", len(resp.Content.Folder))
+	}
+
+	folder := resp.Content.Folder[0]
+
+	if folder.ID == "" {
+		t.Fatalf("folder %q has no id", folder.Name)
+	}
+
+	t.Cleanup(func() {
+		if err := deleteFolder(zcs, folder.ID); err != nil {
+			t.Errorf("cleanup folder: %v", err)
+		}
+	})
+
+	if folder.Name != name {
+		t.Errorf("expected name %q, got %q", name, folder.Name)
+	}
+
+	if folder.ParentID != rootFolderId {
+		t.Errorf("expected parent id %q, got %q", rootFolderId, folder.ParentID)
+	}
+
+	if folder.Color != 1 {
+		t.Errorf("expected color 1, got %d", folder.Color)
+	}
+
+	list, err := zcs.GetFolderRequest(zimbraMail.FolderViewMessage)
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	if findFolder(list.Content.Folders, folder.ID) == nil {
+		t.Errorf("folder %s not found in GetFolderResponse", folder.ID)
 	}
 }
 
 func TestGetInfoRequest(t *testing.T) {
-	zcs, err := NewZMailbox()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestMailbox(t)
 
 	sections := zimbraAccount.InfoSectionList{
 		zimbraAccount.InfoSectionAttrs,
@@ -130,27 +245,96 @@ func TestGetInfoRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
+	if resp.Content.ID == "" {
+		t.Errorf("id is empty")
+	}
+
+	if resp.Content.Name == "" {
+		t.Errorf("name is empty")
+	}
+
+	if resp.Content.Version == "" {
+		t.Errorf("version is empty")
+	}
+
+	if id := zcs.Token.ZimbraID(); id != "" && id != resp.Content.ID {
+		t.Errorf("expected the id of the token %q, got %q", id, resp.Content.ID)
+	}
+
+	t.Logf("%s (%s) %s", resp.Content.Name, resp.Content.ID, resp.Content.Version)
+}
+
+func TestGetIdentitiesRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	resp, err := zcs.GetIdentitiesRequest()
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	// Every account has at least its default identity
+	if len(resp.Content.Identities) == 0 {
+		t.Fatalf("GetIdentitiesRequest is empty !")
+	}
+
+	for _, identity := range resp.Content.Identities {
+		if identity.ID == "" || identity.Name == "" {
+			t.Errorf("identity without id or name: %v", identity)
+		}
+
+		if len(identity.Attrs) == 0 {
+			t.Errorf("identity %q has no attributes", identity.Name)
+		}
+
+		t.Logf("%s (%s) %d attributes", identity.Name, identity.ID, len(identity.Attrs))
+	}
+}
+
+func TestGetSignaturesRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	resp, err := zcs.GetSignaturesRequest()
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	for _, signature := range resp.Content.Signatures {
+		if signature.ID == "" || signature.Name == "" {
+			t.Errorf("signature without id or name: %v", signature)
+		}
+
+		t.Logf("%s (%s)", signature.Name, signature.ID)
 	}
 }
 
 func TestSearchRequest(t *testing.T) {
-	zcs, err := NewZMailbox()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestMailbox(t)
 
 	types := []string{"message"}
-	query := "inid:2"
+	query := "inid:" + inboxFolderId
+	limit := 500
 
-	resp, err := zcs.SearchRequest(types, 0, 500, query)
+	resp, err := zcs.SearchRequest(types, 0, limit, query)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
+	if len(resp.Content.Messages) > limit {
+		t.Errorf("expected at most %d messages, got %d", limit, len(resp.Content.Messages))
 	}
+
+	for _, message := range resp.Content.Messages {
+		if message.ID == "" {
+			t.Errorf("message without id: %v", message)
+		}
+
+		if message.FolderID != inboxFolderId {
+			t.Errorf("message %s is in folder %q, expected %q", message.ID, message.FolderID, inboxFolderId)
+		}
+	}
+
+	t.Logf("%d messages", len(resp.Content.Messages))
 }
