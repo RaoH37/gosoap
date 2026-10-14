@@ -1,211 +1,163 @@
 package zadmin_test
 
 import (
-	"fmt"
+	"errors"
 	"math/rand"
 	"os"
+	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/RaoH37/gosoap/zadmin"
 	"github.com/RaoH37/gosoap/zimbraAdmin"
 	"github.com/RaoH37/gosoap/zimbraCommon"
 )
 
-var url = os.Getenv("GOSOAP_URL")
-var login = os.Getenv("GOSOAP_LOGIN")
-var pwd = os.Getenv("GOSOAP_PWD")
-var token = os.Getenv("GOSOAP_TOKEN")
-var account_name = os.Getenv("GOSOAP_ACCOUNT_NAME")
-var account_id = os.Getenv("GOSOAP_ACCOUNT_ID")
-var res_name = os.Getenv("GOSOAP_RES_NAME")
-var dl_name = os.Getenv("GOSOAP_DL_NAME")
-var dl_id = os.Getenv("GOSOAP_DL_ID")
-var domain_name = os.Getenv("GOSOAP_DOMAIN_NAME")
-var domain_id = os.Getenv("GOSOAP_DOMAIN_ID")
-var server_name = os.Getenv("GOSOAP_SERVER_NAME")
-var server_id = os.Getenv("GOSOAP_SERVER_ID")
-
-var letters = os.Getenv("GOSOAP_LETTERS")
-
 const prefix = "unittest."
 
-func RandStringRunes(n int) string {
-	source := rand.NewSource(time.Now().UnixNano())
-	rng := rand.New(source)
+const defaultLetters = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+var (
+	adminOnce sync.Once
+	admin     *zadmin.ZAdmin
+	adminErr  error
+)
+
+// env returns the value of an environment variable, or skips the test when it is not set.
+func env(t *testing.T, name string) string {
+	t.Helper()
+
+	value := os.Getenv(name)
+
+	if value == "" {
+		t.Skipf("%s is not set", name)
+	}
+
+	return value
+}
+
+func randString(n int) string {
+	letters := os.Getenv("GOSOAP_LETTERS")
+
+	if letters == "" {
+		letters = defaultLetters
+	}
 
 	b := make([]byte, n)
 
 	for i := range b {
-		b[i] = letters[rng.Intn(len(letters))]
+		b[i] = letters[rand.Intn(len(letters))]
 	}
 
-	newStr := string(b)
-
-	fmt.Println(newStr)
-
-	return newStr
+	return string(b)
 }
 
-func findRandomOjectId(objType string) string {
-	zcs, _ := NewZAdmin()
+// newTestAdmin returns an authenticated client shared by all the tests.
+func newTestAdmin(t *testing.T) *zadmin.ZAdmin {
+	t.Helper()
 
-	var query string
+	url := env(t, "GOSOAP_URL")
+	token := os.Getenv("GOSOAP_TOKEN")
 
-	var types zimbraAdmin.SearchTypeList
-
-	switch objType {
-	case "accounts":
-		query = "(zimbraMailDeliveryAddress=" + prefix + "*)"
-		types = zimbraAdmin.SearchTypeList{
-			zimbraAdmin.SearchTypeAccounts,
-		}
-	case "resources":
-		query = "(zimbraMailDeliveryAddress=" + prefix + "*)"
-		types = zimbraAdmin.SearchTypeList{
-			zimbraAdmin.SearchTypeResources,
-		}
-	case "distributionlists":
-		query = "(mail=" + prefix + "*)"
-		types = zimbraAdmin.SearchTypeList{
-			zimbraAdmin.SearchTypeDistributionLists,
-		}
-	case "domains":
-		query = "(zimbraDomainName=" + prefix + "*)"
-		types = zimbraAdmin.SearchTypeList{
-			zimbraAdmin.SearchTypeDomains,
-		}
-	case "coses":
-		query = "(cn=" + prefix + "*)"
-		types = zimbraAdmin.SearchTypeList{
-			zimbraAdmin.SearchTypeCoses,
-		}
+	if token == "" {
+		env(t, "GOSOAP_LOGIN")
+		env(t, "GOSOAP_PWD")
 	}
 
-	resp, err := zcs.SearchDirectoryRequest(query, 1_000_000, 1, 0, "", true, true, "mail", types, true, zimbraCommon.StringList{}, false)
+	adminOnce.Do(func() {
+		zcs := zadmin.NewZAdmin(
+			url,
+			os.Getenv("GOSOAP_LOGIN"),
+			os.Getenv("GOSOAP_PWD"),
+			zadmin.WithInsecureMode(),
+			//zadmin.WithDebugMode(),
+		)
 
-	if err != nil || (len(resp.Content.Accounts) == 0 && len(resp.Content.CalResources) == 0 && len(resp.Content.Dls) == 0 && len(resp.Content.Domains) == 0 && len(resp.Content.Coses) == 0) {
-		return ""
-	}
+		if token == "" {
+			resp, err := zcs.AuthRequest()
 
-	switch objType {
-	case "accounts":
-		return resp.Content.Accounts[0].ID
-	case "resources":
-		return resp.Content.CalResources[0].ID
-	case "distributionlists":
-		return resp.Content.Dls[0].ID
-	case "domains":
-		return resp.Content.Domains[0].ID
-	case "coses":
-		return resp.Content.Coses[0].ID
-	default:
-		return ""
-	}
-}
+			if err != nil {
+				adminErr = err
+				return
+			}
 
-func NewZAdmin() (*zadmin.ZAdmin, error) {
-	//zcs := zadmin.NewZAdmin(url, true, login, pwd, testing.Verbose(), time.Second*5, "zsoap", time.Second*30, "")
-	zcs := zadmin.NewZAdmin(
-		url,
-		login,
-		pwd,
-		zadmin.WithInsecureMode(),
-		//zadmin.WithDebugMode(),
-	)
+			if len(resp.Content.TOKEN) == 0 {
+				adminErr = errors.New("AuthResponse has no token")
+				return
+			}
 
-	if len(token) > 0 {
+			token = resp.Content.TOKEN[0].Content
+		}
+
 		zcs.SetToken(token)
-	} else {
-		resp, err := zcs.AuthRequest()
+		admin = zcs
+	})
 
-		if err != nil {
-			return zcs, err
+	if adminErr != nil {
+		t.Fatalf("auth: %v", adminErr)
+	}
+
+	return admin
+}
+
+// cleanup runs fn at the end of the test and reports its error.
+func cleanup(t *testing.T, what string, fn func() error) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		if err := fn(); err != nil {
+			t.Errorf("cleanup %s: %v", what, err)
 		}
-
-		zcs.SetToken(resp.Content.TOKEN[0].Content)
-	}
-
-	return zcs, nil
+	})
 }
 
-func TestAddAccountAliasRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
+// first returns the only object of a response, checking its id and its name.
+func first(t *testing.T, objs []zimbraAdmin.GenericResponse, name string) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	if len(objs) != 1 {
+		t.Fatalf("expected 1 object in response, got %d", len(objs))
 	}
 
-	newAlias := prefix + RandStringRunes(6) + "_" + account_name
-
-	err = zcs.AddAccountAliasRequest(account_id, newAlias)
-
-	if err != nil {
-		t.Fatalf("%v", err)
+	if objs[0].ID == "" {
+		t.Fatalf("object %q has no id", objs[0].Name)
 	}
+
+	if name != "" && !strings.EqualFold(objs[0].Name, name) {
+		t.Errorf("expected name %q, got %q", name, objs[0].Name)
+	}
+
+	return objs[0]
 }
 
-func TestAddDistributionListAliasRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
+func attrValues(attrs []zimbraCommon.AttrNode, name string) []string {
+	var values []string
+
+	for _, attr := range attrs {
+		if attr.Name == name {
+			values = append(values, attr.Value)
+		}
 	}
 
-	newAlias := prefix + RandStringRunes(6) + "_" + dl_name
-
-	err = zcs.AddDistributionListAliasRequest(dl_id, newAlias)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	return values
 }
 
-func TestAddDistributionListMemberRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
+func expectAttr(t *testing.T, attrs []zimbraCommon.AttrNode, name string, value string) {
+	t.Helper()
+
+	for _, v := range attrValues(attrs, name) {
+		if strings.EqualFold(v, value) {
+			return
+		}
 	}
 
-	newMembers := []string{
-		prefix + RandStringRunes(6) + "@" + domain_name,
-		prefix + RandStringRunes(6) + "@" + domain_name,
-		prefix + RandStringRunes(6) + "@" + domain_name,
-		prefix + RandStringRunes(6) + "@" + domain_name,
-		prefix + RandStringRunes(6) + "@" + domain_name,
-	}
-
-	err = zcs.AddDistributionListMemberRequest(dl_id, newMembers)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	t.Errorf("expected %s to contain %q, got %v", name, value, attrValues(attrs, name))
 }
 
-func TestCopyCosRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+func createAccount(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
 
-	newCosName := prefix + RandStringRunes(6)
-
-	resp, err := zcs.CopyCosRequest("", "default", newCosName)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-	}
-}
-
-func TestCreateAccountRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	newAccountName := prefix + RandStringRunes(10) + "@" + domain_name
+	name := prefix + randString(10) + "@" + env(t, "GOSOAP_DOMAIN_NAME")
 
 	attrs := zimbraCommon.AttrsNode{
 		zimbraCommon.AttrNode{
@@ -218,226 +170,311 @@ func TestCreateAccountRequest(t *testing.T) {
 		},
 	}
 
-	resp, err := zcs.CreateAccountRequest(newAccountName, RandStringRunes(10), attrs)
+	resp, err := zcs.CreateAccountRequest(name, randString(10), attrs)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-	}
+	return first(t, resp.Content.Account, name)
 }
 
-func TestCreateCalendarResourceRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+func createCalendarResource(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
 
-	newAccountName := prefix + RandStringRunes(10) + "@" + domain_name
+	name := prefix + randString(10) + "@" + env(t, "GOSOAP_DOMAIN_NAME")
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"displayName":      "resource test",
 		"zimbraCalResType": zadmin.Equipment,
 	})
 
-	resp, err := zcs.CreateCalendarResourceRequest(newAccountName, RandStringRunes(10), attrs)
+	resp, err := zcs.CreateCalendarResourceRequest(name, randString(10), attrs)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
+	return first(t, resp.Content.Calresource, name)
+}
+
+func createCos(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	name := prefix + randString(10)
+
+	resp, err := zcs.CreateCosRequest(name, zimbraCommon.AttrsNode{})
+
+	if err != nil {
+		t.Fatalf("%v", err)
 	}
+
+	return first(t, resp.Content.Cos, name)
+}
+
+func createDistributionList(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	name := prefix + randString(10) + "@" + env(t, "GOSOAP_DOMAIN_NAME")
+
+	resp, err := zcs.CreateDistributionListRequest(name, false, zimbraCommon.AttrsNode{})
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	return first(t, resp.Content.Dl, name)
+}
+
+func createDomain(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	name := prefix + randString(10) + ".com"
+
+	resp, err := zcs.CreateDomainRequest(name, zimbraCommon.AttrsNode{})
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	return first(t, resp.Content.Domain, name)
+}
+
+func tempAccount(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	account := createAccount(t, zcs)
+	cleanup(t, "account", func() error { return zcs.DeleteAccountRequest(account.ID) })
+
+	return account
+}
+
+func tempCalendarResource(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	resource := createCalendarResource(t, zcs)
+	cleanup(t, "calendar resource", func() error { return zcs.DeleteCalendarResourceRequest(resource.ID) })
+
+	return resource
+}
+
+func tempCos(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	cos := createCos(t, zcs)
+	cleanup(t, "cos", func() error { return zcs.DeleteCosRequest(cos.ID) })
+
+	return cos
+}
+
+func tempDistributionList(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	dl := createDistributionList(t, zcs)
+	cleanup(t, "distribution list", func() error { return zcs.DeleteDistributionListRequest(dl.ID, false) })
+
+	return dl
+}
+
+func tempDomain(t *testing.T, zcs *zadmin.ZAdmin) zimbraAdmin.GenericResponse {
+	t.Helper()
+
+	domain := createDomain(t, zcs)
+	cleanup(t, "domain", func() error { return zcs.DeleteDomainRequest(domain.ID) })
+
+	return domain
+}
+
+func TestAddAccountAliasRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+	account := tempAccount(t, zcs)
+
+	newAlias := prefix + randString(6) + "_" + account.Name
+
+	if err := zcs.AddAccountAliasRequest(account.ID, newAlias); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetAccountRequest(account.ID, "", zimbraCommon.StringList{"zimbraMailAlias"}, false)
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	expectAttr(t, first(t, resp.Content.Account, "").Attrs, "zimbraMailAlias", newAlias)
+}
+
+func TestAddDistributionListAliasRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+	dl := tempDistributionList(t, zcs)
+
+	newAlias := prefix + randString(6) + "_" + dl.Name
+
+	if err := zcs.AddDistributionListAliasRequest(dl.ID, newAlias); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetDistributionListRequest(dl.ID, "", zimbraCommon.StringList{"zimbraMailAlias"})
+
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	expectAttr(t, first(t, resp.Content.Dl, "").Attrs, "zimbraMailAlias", newAlias)
+}
+
+func TestAddDistributionListMemberRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+	dl := tempDistributionList(t, zcs)
+
+	domainName := env(t, "GOSOAP_DOMAIN_NAME")
+
+	newMembers := make([]string, 5)
+
+	for i := range newMembers {
+		newMembers[i] = prefix + randString(6) + "@" + domainName
+	}
+
+	if err := zcs.AddDistributionListMemberRequest(dl.ID, newMembers); err != nil {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestCopyCosRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	newCosName := prefix + randString(6)
+
+	if _, err := zcs.CopyCosRequest("", "default", newCosName); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetCosRequest("", newCosName, zimbraCommon.StringList{"description"})
+
+	if err != nil {
+		t.Fatalf("copied cos not found: %v", err)
+	}
+
+	cos := first(t, resp.Content.Cos, newCosName)
+
+	cleanup(t, "cos", func() error { return zcs.DeleteCosRequest(cos.ID) })
+}
+
+func TestCreateAccountRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+	account := tempAccount(t, zcs)
+
+	expectAttr(t, account.Attrs, "sn", "Désécot")
+	expectAttr(t, account.Attrs, "givenName", "Maxime")
+}
+
+func TestCreateCalendarResourceRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+	resource := tempCalendarResource(t, zcs)
+
+	expectAttr(t, resource.Attrs, "displayName", "resource test")
+	expectAttr(t, resource.Attrs, "zimbraCalResType", zadmin.Equipment)
 }
 
 func TestCreateCosRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	newCosName := prefix + RandStringRunes(10)
-
-	attrs := zimbraCommon.AttrsNode{}
-
-	resp, err := zcs.CreateCosRequest(newCosName, attrs)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-	}
+	tempCos(t, zcs)
 }
 
 func TestCreateDistributionListRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	newAccountName := prefix + RandStringRunes(10) + "@" + domain_name
-
-	attrs := zimbraCommon.AttrsNode{}
-
-	resp, err := zcs.CreateDistributionListRequest(newAccountName, false, attrs)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-	}
+	tempDistributionList(t, zcs)
 }
 
 func TestCreateDomainRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	newDomainName := prefix + RandStringRunes(10) + ".com"
-
-	attrs := zimbraCommon.AttrsNode{}
-
-	resp, err := zcs.CreateDomainRequest(newDomainName, attrs)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-	}
+	tempDomain(t, zcs)
 }
 
 func TestDelegateAuthRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	resp, err := zcs.DelegateAuthRequest("", account_name)
+	resp, err := zcs.DelegateAuthRequest("", env(t, "GOSOAP_ACCOUNT_NAME"))
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
+	if len(resp.Content.TOKEN) == 0 || resp.Content.TOKEN[0].Content == "" {
+		t.Fatalf("DelegateAuthResponse has no token")
 	}
 }
 
 func TestDeleteAccountRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
+	zcs := newTestAdmin(t)
+	account := createAccount(t, zcs)
+
+	if err := zcs.DeleteAccountRequest(account.ID); err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	id := findRandomOjectId("accounts")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.DeleteAccountRequest(id)
-
-	if err != nil {
-		t.Fatalf("%v", err)
+	if _, err := zcs.GetAccountRequest(account.ID, "", nil, false); err == nil {
+		t.Errorf("account %s still exists", account.ID)
 	}
 }
 
 func TestDeleteCalendarResourceRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
+	zcs := newTestAdmin(t)
+	resource := createCalendarResource(t, zcs)
+
+	if err := zcs.DeleteCalendarResourceRequest(resource.ID); err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	id := findRandomOjectId("resources")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.DeleteCalendarResourceRequest(id)
-
-	if err != nil {
-		t.Fatalf("%v", err)
+	if _, err := zcs.GetCalendarResourceRequest(resource.ID, "", nil, false); err == nil {
+		t.Errorf("calendar resource %s still exists", resource.ID)
 	}
 }
 
 func TestDeleteCosRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
+	zcs := newTestAdmin(t)
+	cos := createCos(t, zcs)
+
+	if err := zcs.DeleteCosRequest(cos.ID); err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	id := findRandomOjectId("coses")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.DeleteCosRequest(id)
-
-	if err != nil {
-		t.Fatalf("%v", err)
+	if _, err := zcs.GetCosRequest(cos.ID, "", nil); err == nil {
+		t.Errorf("cos %s still exists", cos.ID)
 	}
 }
 
 func TestDeleteDistributionListRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
+	zcs := newTestAdmin(t)
+	dl := createDistributionList(t, zcs)
+
+	if err := zcs.DeleteDistributionListRequest(dl.ID, false); err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	id := findRandomOjectId("distributionlists")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.DeleteDistributionListRequest(id, false)
-
-	if err != nil {
-		t.Fatalf("%v", err)
+	if _, err := zcs.GetDistributionListRequest(dl.ID, "", nil); err == nil {
+		t.Errorf("distribution list %s still exists", dl.ID)
 	}
 }
 
 func TestDeleteDomainRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
+	zcs := newTestAdmin(t)
+	domain := createDomain(t, zcs)
+
+	if err := zcs.DeleteDomainRequest(domain.ID); err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	id := findRandomOjectId("domains")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.DeleteDomainRequest(id)
-
-	if err != nil {
-		t.Fatalf("%v", err)
+	if _, err := zcs.GetDomainRequest(domain.ID, "", nil, false); err == nil {
+		t.Errorf("domain %s still exists", domain.ID)
 	}
 }
 
 func TestGetAllServersRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
 	resp, err := zcs.GetAllServersRequest("")
 
@@ -445,79 +482,55 @@ func TestGetAllServersRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp)
-	}
-
 	if len(resp.Content.Servers) == 0 {
 		t.Fatalf("GetAllServersRequest is empty !")
+	}
+
+	for _, server := range resp.Content.Servers {
+		t.Logf("%s (%s)", server.Name, server.ID)
 	}
 }
 
 func TestGetAccountRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	attrs := []string{}
-
-	resp, err := zcs.GetAccountRequest("", account_name, attrs, true)
+	resp, err := zcs.GetAccountRequest("", env(t, "GOSOAP_ACCOUNT_NAME"), zimbraCommon.StringList{}, true)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.Account[0].Name)
-	}
+	t.Logf("%v", first(t, resp.Content.Account, "").Name)
 }
 
 func TestGetCalendarResourceRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	attrs := []string{}
-
-	resp, err := zcs.GetCalendarResourceRequest("", res_name, attrs, true)
+	resp, err := zcs.GetCalendarResourceRequest("", env(t, "GOSOAP_RES_NAME"), zimbraCommon.StringList{}, true)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.CalResource[0])
-	}
+	t.Logf("%v", first(t, resp.Content.CalResource, "").Name)
 }
 
 func TestGetDistributionListRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	attrs := []string{}
-
-	resp, err := zcs.GetDistributionListRequest("", dl_name, attrs)
+	resp, err := zcs.GetDistributionListRequest("", env(t, "GOSOAP_DL_NAME"), zimbraCommon.StringList{})
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.Dl[0])
-	}
+	t.Logf("%v", first(t, resp.Content.Dl, "").Name)
 }
 
 func TestGetCosRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	attrs := []string{
+	attrs := zimbraCommon.StringList{
 		"zimbraMailHostPool",
 	}
 
@@ -527,35 +540,23 @@ func TestGetCosRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.Cos[0])
-	}
+	t.Logf("%v", first(t, resp.Content.Cos, "default"))
 }
 
 func TestGetDomainRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	attrs := []string{}
-
-	resp, err := zcs.GetDomainRequest("", domain_name, attrs, true)
+	resp, err := zcs.GetDomainRequest("", env(t, "GOSOAP_DOMAIN_NAME"), zimbraCommon.StringList{}, true)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.Domains[0])
-	}
+	t.Logf("%v", first(t, resp.Content.Domains, "").Name)
 }
 
 func TestGetQuotaUsageRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
 	resp, err := zcs.GetQuotaUsageRequest("", "", true)
 
@@ -563,39 +564,26 @@ func TestGetQuotaUsageRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		for _, account := range resp.Content.Account {
-			fmt.Printf("%v\n", account.Name)
-		}
+	for _, account := range resp.Content.Account {
+		t.Logf("%v", account.Name)
 	}
 }
 
 func TestGetServerRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	attrs := []string{}
-
-	resp, err := zcs.GetServerRequest("", server_name, attrs, true)
+	resp, err := zcs.GetServerRequest("", env(t, "GOSOAP_SERVER_NAME"), zimbraCommon.StringList{}, true)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.Server[0])
-	}
+	t.Logf("%v", first(t, resp.Content.Server, "").Name)
 }
 
 func TestModifyAccountRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	id := findRandomOjectId("accounts")
+	zcs := newTestAdmin(t)
+	account := tempAccount(t, zcs)
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"displayName": "modified",
@@ -604,166 +592,196 @@ func TestModifyAccountRequest(t *testing.T) {
 		"description": "modified",
 	})
 
-	err = zcs.ModifyAccountRequest(id, attrs)
+	if err := zcs.ModifyAccountRequest(account.ID, attrs); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetAccountRequest(account.ID, "", zimbraCommon.StringList{"displayName", "sn", "givenName", "description"}, false)
 
 	if err != nil {
 		t.Fatalf("%v", err)
+	}
+
+	modified := first(t, resp.Content.Account, "")
+
+	for _, attr := range attrs {
+		expectAttr(t, modified.Attrs, attr.Name, attr.Value)
 	}
 }
 
 func TestModifyCalendarResourceRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	id := findRandomOjectId("resources")
+	zcs := newTestAdmin(t)
+	resource := tempCalendarResource(t, zcs)
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"displayName": "modified",
 	})
 
-	err = zcs.ModifyCalendarResourceRequest(id, attrs)
+	if err := zcs.ModifyCalendarResourceRequest(resource.ID, attrs); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetCalendarResourceRequest(resource.ID, "", zimbraCommon.StringList{"displayName"}, false)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
+
+	expectAttr(t, first(t, resp.Content.CalResource, "").Attrs, "displayName", "modified")
 }
 
 func TestModifyCosRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	id := findRandomOjectId("coses")
+	zcs := newTestAdmin(t)
+	cos := tempCos(t, zcs)
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"description": "modified",
 	})
 
-	err = zcs.ModifyCosRequest(id, attrs)
+	if err := zcs.ModifyCosRequest(cos.ID, attrs); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetCosRequest(cos.ID, "", zimbraCommon.StringList{"description"})
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
+
+	expectAttr(t, first(t, resp.Content.Cos, "").Attrs, "description", "modified")
 }
 
 func TestModifyDistributionListRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-
-	id := findRandomOjectId("distributionlists")
+	zcs := newTestAdmin(t)
+	dl := tempDistributionList(t, zcs)
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"displayName": "modified",
 	})
 
-	err = zcs.ModifyDistributionListRequest(id, attrs)
+	if err := zcs.ModifyDistributionListRequest(dl.ID, attrs); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetDistributionListRequest(dl.ID, "", zimbraCommon.StringList{"displayName"})
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
+
+	expectAttr(t, first(t, resp.Content.Dl, "").Attrs, "displayName", "modified")
 }
 
 func TestModifyDomainRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
+	domain := tempDomain(t, zcs)
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"description": "modified",
 	})
 
-	err = zcs.ModifyDomainRequest(domain_id, attrs)
+	if err := zcs.ModifyDomainRequest(domain.ID, attrs); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetDomainRequest(domain.ID, "", zimbraCommon.StringList{"description"}, false)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
+
+	expectAttr(t, first(t, resp.Content.Domains, "").Attrs, "description", "modified")
 }
 
 func TestModifyServerRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
+	zcs := newTestAdmin(t)
+
+	serverId := env(t, "GOSOAP_SERVER_ID")
+
+	resp, err := zcs.GetServerRequest(serverId, "", zimbraCommon.StringList{"description"}, false)
+
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
+
+	// The server is not created by the test: its description is restored at the end
+	restore := zimbraCommon.AttrsNode{}
+
+	for _, value := range attrValues(first(t, resp.Content.Server, "").Attrs, "description") {
+		restore = append(restore, zimbraCommon.AttrNode{Name: "description", Value: value})
+	}
+
+	if len(restore) == 0 {
+		restore = append(restore, zimbraCommon.AttrNode{Name: "description", Value: ""})
+	}
+
+	cleanup(t, "server description", func() error { return zcs.ModifyServerRequest(serverId, restore) })
 
 	attrs := zimbraCommon.BuildAttrsNode(map[string]string{
 		"description": "modified",
 	})
 
-	err = zcs.ModifyServerRequest(server_id, attrs)
+	if err := zcs.ModifyServerRequest(serverId, attrs); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err = zcs.GetServerRequest(serverId, "", zimbraCommon.StringList{"description"}, false)
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
+
+	expectAttr(t, first(t, resp.Content.Server, "").Attrs, "description", "modified")
 }
 
 func TestNoOpRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	err = zcs.NoOpRequest()
-
-	if err != nil {
+	if err := zcs.NoOpRequest(); err != nil {
 		t.Fatalf("%v", err)
 	}
 }
 
 func TestRenameAccountRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
+	zcs := newTestAdmin(t)
+	account := tempAccount(t, zcs)
+
+	newAccountName := prefix + randString(10) + "@" + env(t, "GOSOAP_DOMAIN_NAME")
+
+	if err := zcs.RenameAccountRequest(account.ID, newAccountName); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetAccountRequest(account.ID, "", zimbraCommon.StringList{"mail"}, false)
+
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	newAccountName := prefix + RandStringRunes(10) + "@" + domain_name
-
-	id := findRandomOjectId("accounts")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.RenameAccountRequest(id, newAccountName)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	first(t, resp.Content.Account, newAccountName)
 }
 
 func TestRenameCosRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
+	zcs := newTestAdmin(t)
+	cos := tempCos(t, zcs)
+
+	newCosName := prefix + randString(10)
+
+	if err := zcs.RenameCosRequest(cos.ID, newCosName); err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	resp, err := zcs.GetCosRequest(cos.ID, "", zimbraCommon.StringList{"description"})
+
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	newCosName := prefix + RandStringRunes(10)
-
-	id := findRandomOjectId("coses")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.RenameCosRequest(id, newCosName)
-
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	first(t, resp.Content.Cos, newCosName)
 }
 
 func TestSearchDirectoryRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
 	types := zimbraAdmin.SearchTypeList{
 		zimbraAdmin.SearchTypeAccounts,
@@ -775,18 +793,21 @@ func TestSearchDirectoryRequest(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		for _, account := range resp.Content.Accounts {
-			fmt.Printf("%v\n", account.Name)
-		}
+	if len(resp.Content.Accounts) == 0 {
+		t.Fatalf("SearchDirectoryRequest is empty !")
+	}
+
+	if len(resp.Content.Accounts) > 100 {
+		t.Errorf("expected at most 100 accounts, got %d", len(resp.Content.Accounts))
+	}
+
+	for _, account := range resp.Content.Accounts {
+		t.Logf("%v", account.Name)
 	}
 }
 
 func TestSearchDirectoryRequestCount(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
 	types := zimbraAdmin.SearchTypeList{
 		zimbraAdmin.SearchTypeAccounts,
@@ -798,47 +819,32 @@ func TestSearchDirectoryRequestCount(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		fmt.Printf("%v\n", resp.Content.Count)
+	if resp.Content.Count == 0 {
+		t.Fatalf("SearchDirectoryRequest count is 0 !")
 	}
+
+	t.Logf("%v", resp.Content.Count)
 }
 
 func TestSetPasswordRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
+	account := tempAccount(t, zcs)
 
-	newPassword := RandStringRunes(12)
-
-	id := findRandomOjectId("accounts")
-
-	if id == "" {
-		t.Errorf("id is empty")
-		return
-	}
-
-	err = zcs.SetPasswordRequest(id, newPassword)
-
-	if err != nil {
+	if err := zcs.SetPasswordRequest(account.ID, randString(12)); err != nil {
 		t.Fatalf("%v", err)
 	}
 }
+
 func TestGetAllMailboxesRequest(t *testing.T) {
-	zcs, err := NewZAdmin()
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	zcs := newTestAdmin(t)
 
-	resp, err := zcs.GetAllMailboxesRequest(server_id)
+	resp, err := zcs.GetAllMailboxesRequest(env(t, "GOSOAP_SERVER_ID"))
 
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 
-	if testing.Verbose() {
-		for _, mbox := range resp.Content.Mbox {
-			fmt.Printf("%v\n", mbox)
-		}
+	for _, mbox := range resp.Content.Mbox {
+		t.Logf("%v", mbox)
 	}
 }
