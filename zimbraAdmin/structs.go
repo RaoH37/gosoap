@@ -190,7 +190,7 @@ type CreateAccountRequest struct {
 type CreateAccountRequestContent struct {
 	Urn      string                  `json:"_jsns"`
 	Name     string                  `json:"name"`
-	Password string                  `json:"password"`
+	Password string                  `json:"password,omitempty"`
 	Attrs    []zimbraCommon.AttrNode `json:"a"`
 }
 
@@ -209,7 +209,7 @@ type CreateCalendarResourceRequest struct {
 type CreateCalendarResourceRequestContent struct {
 	Urn      string                  `json:"_jsns"`
 	Name     string                  `json:"name"`
-	Password string                  `json:"password"`
+	Password string                  `json:"password,omitempty"`
 	Attrs    []zimbraCommon.AttrNode `json:"a"`
 }
 
