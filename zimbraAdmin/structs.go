@@ -418,7 +418,7 @@ type AddDistributionListMemberRequest struct {
 }
 
 type RemoveDistributionListMemberRequest struct {
-	Content DistributionListMemberRequestContent `json:"removeDistributionListMemberRequest"`
+	Content DistributionListMemberRequestContent `json:"RemoveDistributionListMemberRequest"`
 }
 
 type DistributionListMemberRequestContent struct {
