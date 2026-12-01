@@ -1,6 +1,7 @@
 package zadmin
 
 import (
+	"github.com/RaoH37/gosoap/zimbraAccount"
 	"github.com/RaoH37/gosoap/zimbraAdmin"
 	"github.com/RaoH37/gosoap/zimbraCommon"
 	"github.com/RaoH37/gosoap/zimbraConnector"
@@ -516,4 +517,13 @@ func (s *ZAdmin) GetDistributionListMembershipRequest(id string, name string, li
 	}
 
 	return &resp, nil
+}
+
+// DistributionListActionRequest applies action to a distribution list, by
+// id or by name when id is empty. It is an account-namespace request, sent
+// with the admin credentials (e.g. to manage the owners of a list).
+func (s *ZAdmin) DistributionListActionRequest(id string, name string, action zimbraAccount.DistributionListActionNode) error {
+	req, resp := zimbraAccount.NewDistributionListActionRequest(zimbraCommon.NewByIdOrNameNode(id, name), action)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
 }

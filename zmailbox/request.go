@@ -268,3 +268,61 @@ func (s *ZMailbox) ItemActionRequest(action zimbraMail.ActionSelector) (*zimbraM
 
 	return &resp, nil
 }
+
+// GetAccountInfoRequest returns the main attributes (zimbraId,
+// zimbraMailHost...) and URLs of an account, by id or by name when id is
+// empty.
+func (s *ZMailbox) GetAccountInfoRequest(id string, name string) (*zimbraAccount.GetAccountInfoResponse, error) {
+	req, resp := zimbraAccount.NewGetAccountInfoRequest(zimbraCommon.NewByIdOrNameNode(id, name))
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetPrefsRequest returns the given preferences, or all of them when names
+// is empty.
+func (s *ZMailbox) GetPrefsRequest(names ...string) (*zimbraAccount.GetPrefsResponse, error) {
+	req, resp := zimbraAccount.NewGetPrefsRequest(names...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetRightsRequest returns the ACEs granted on the account for the given
+// rights, or for all rights when rights is empty.
+func (s *ZMailbox) GetRightsRequest(rights ...string) (*zimbraAccount.GetRightsResponse, error) {
+	req, resp := zimbraAccount.NewGetRightsRequest(rights...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetShareInfoRequest returns the folders shared with the account, only
+// those of ownerName when it is not empty. includeSelf also returns the
+// shares owned by the account.
+func (s *ZMailbox) GetShareInfoRequest(ownerName string, includeSelf bool) (*zimbraAccount.GetShareInfoResponse, error) {
+	req, resp := zimbraAccount.NewGetShareInfoRequest(ownerName, includeSelf)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// DistributionListActionRequest applies action to a distribution list, by
+// id or by name when id is empty. The account must own the list.
+func (s *ZMailbox) DistributionListActionRequest(id string, name string, action zimbraAccount.DistributionListActionNode) error {
+	req, resp := zimbraAccount.NewDistributionListActionRequest(zimbraCommon.NewByIdOrNameNode(id, name), action)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
