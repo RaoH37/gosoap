@@ -449,3 +449,71 @@ func (s *ZAdmin) RecalculateMailboxCountsRequest(id string) (*zimbraAdmin.Recalc
 
 	return &resp, nil
 }
+
+// CountObjectsRequest counts the objects of type objectType, optionally
+// restricted to some domains (by name).
+func (s *ZAdmin) CountObjectsRequest(objectType zimbraAdmin.CountObjectsType, domains ...string) (*zimbraAdmin.CountObjectsResponse, error) {
+	req, resp := zimbraAdmin.NewCountObjectsRequest(objectType, domains...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// FlushCacheRequest flushes the given caches, on all servers when allServers
+// is true. entries restricts the flush to some entries, e.g.
+// zimbraCommon.NewByNode(zimbraCommon.ID, accountID).
+func (s *ZAdmin) FlushCacheRequest(types zimbraAdmin.CacheTypeList, allServers bool, entries ...zimbraCommon.ByNode) error {
+	req, resp := zimbraAdmin.NewFlushCacheRequest(types, allServers, entries...)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// GetVersionInfoRequest returns the version of the server.
+func (s *ZAdmin) GetVersionInfoRequest() (*zimbraAdmin.GetVersionInfoResponse, error) {
+	req, resp := zimbraAdmin.NewGetVersionInfoRequest()
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetMailboxRequest returns the mailbox id and size of the account accountID.
+func (s *ZAdmin) GetMailboxRequest(accountID string) (*zimbraAdmin.GetMailboxResponse, error) {
+	req, resp := zimbraAdmin.NewGetMailboxRequest(accountID)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetAccountMembershipRequest returns the distribution lists the account
+// (by id, or by name when id is empty) belongs to.
+func (s *ZAdmin) GetAccountMembershipRequest(id string, name string) (*zimbraAdmin.GetAccountMembershipResponse, error) {
+	req, resp := zimbraAdmin.NewGetAccountMembershipRequest(zimbraCommon.NewByIdOrNameNode(id, name))
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetDistributionListMembershipRequest returns the distribution lists the
+// list (by id, or by name when id is empty) belongs to. A zero limit means
+// no limit.
+func (s *ZAdmin) GetDistributionListMembershipRequest(id string, name string, limit int, offset int) (*zimbraAdmin.GetDistributionListMembershipResponse, error) {
+	req, resp := zimbraAdmin.NewGetDistributionListMembershipRequest(zimbraCommon.NewByIdOrNameNode(id, name), limit, offset)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}

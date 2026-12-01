@@ -499,3 +499,65 @@ func NewRecalculateMailboxCountsRequest(id string) (*RecalculateMailboxCountsReq
 		},
 	}, RecalculateMailboxCountsResponse{}
 }
+
+// NewCountObjectsRequest counts the objects of type objectType, optionally
+// restricted to some domains (by name).
+func NewCountObjectsRequest(objectType CountObjectsType, domains ...string) (*CountObjectsRequest, CountObjectsResponse) {
+	content := CountObjectsRequestContent{Urn: Urn, Type: objectType}
+
+	for _, domain := range domains {
+		content.Domains = append(content.Domains, zimbraCommon.NewByNode(zimbraCommon.NAME, domain))
+	}
+
+	return &CountObjectsRequest{Content: content}, CountObjectsResponse{}
+}
+
+// NewFlushCacheRequest flushes the given caches, on all servers when
+// allServers is true. entries restricts the flush to some entries.
+func NewFlushCacheRequest(types CacheTypeList, allServers bool, entries ...zimbraCommon.ByNode) (*FlushCacheRequest, FlushCacheResponse) {
+	return &FlushCacheRequest{
+		Content: FlushCacheRequestContent{
+			Urn: Urn,
+			Cache: FlushCacheNode{
+				Types:      types,
+				AllServers: zimbraCommon.ZBool(allServers),
+				Entries:    entries,
+			},
+		},
+	}, FlushCacheResponse{}
+}
+
+func NewGetVersionInfoRequest() (*GetVersionInfoRequest, GetVersionInfoResponse) {
+	return &GetVersionInfoRequest{
+		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
+	}, GetVersionInfoResponse{}
+}
+
+// NewGetMailboxRequest returns the mailbox id and size of the account accountID.
+func NewGetMailboxRequest(accountID string) (*GetMailboxRequest, GetMailboxResponse) {
+	req := &GetMailboxRequest{Content: GetMailboxRequestContent{Urn: Urn}}
+	req.Content.Mbox.ID = accountID
+
+	return req, GetMailboxResponse{}
+}
+
+// NewGetAccountMembershipRequest returns the distribution lists the account
+// belongs to, directly or through nested lists.
+func NewGetAccountMembershipRequest(by zimbraCommon.ByNode) (*GetAccountMembershipRequest, GetAccountMembershipResponse) {
+	return &GetAccountMembershipRequest{
+		Content: GetAccountMembershipRequestContent{Urn: Urn, Account: by},
+	}, GetAccountMembershipResponse{}
+}
+
+// NewGetDistributionListMembershipRequest returns the distribution lists the
+// list belongs to. A zero limit means no limit.
+func NewGetDistributionListMembershipRequest(by zimbraCommon.ByNode, limit int, offset int) (*GetDistributionListMembershipRequest, GetDistributionListMembershipResponse) {
+	return &GetDistributionListMembershipRequest{
+		Content: GetDistributionListMembershipRequestContent{
+			Urn:              Urn,
+			DistributionList: by,
+			Limit:            limit,
+			Offset:           offset,
+		},
+	}, GetDistributionListMembershipResponse{}
+}

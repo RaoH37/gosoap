@@ -686,3 +686,130 @@ type RecalculateMailboxCountsMboxResponse struct {
 	ID   string `json:"id"`
 	Used int    `json:"used"`
 }
+
+type CountObjectsRequest struct {
+	Content CountObjectsRequestContent `json:"CountObjectsRequest"`
+}
+
+type CountObjectsRequestContent struct {
+	Urn  string           `json:"_jsns"`
+	Type CountObjectsType `json:"type"`
+	// Domains restricts the count to these domains.
+	Domains []zimbraCommon.ByNode `json:"domain,omitempty"`
+}
+
+type CountObjectsResponse struct {
+	Content struct {
+		Num  int64            `json:"num"`
+		Type CountObjectsType `json:"type"`
+	} `json:"CountObjectsResponse"`
+}
+
+type FlushCacheRequest struct {
+	Content FlushCacheRequestContent `json:"FlushCacheRequest"`
+}
+
+type FlushCacheRequestContent struct {
+	Urn   string         `json:"_jsns"`
+	Cache FlushCacheNode `json:"cache"`
+}
+
+type FlushCacheNode struct {
+	Types      CacheTypeList      `json:"type"`
+	AllServers zimbraCommon.ZBool `json:"allServers"`
+	// Entries restricts the flush to these entries; none flushes the whole cache.
+	Entries []zimbraCommon.ByNode `json:"entry,omitempty"`
+}
+
+type FlushCacheResponse struct {
+	Content struct{} `json:"FlushCacheResponse"`
+}
+
+type GetVersionInfoRequest struct {
+	Content zimbraCommon.UrnRequestContent `json:"GetVersionInfoRequest"`
+}
+
+type GetVersionInfoResponse struct {
+	Content struct {
+		Info []VersionInfo `json:"info"`
+	} `json:"GetVersionInfoResponse"`
+}
+
+type VersionInfo struct {
+	Type         string                  `json:"type"`
+	Version      string                  `json:"version"`
+	Release      string                  `json:"release"`
+	BuildDate    string                  `json:"buildDate"`
+	Host         string                  `json:"host"`
+	MajorVersion zimbraCommon.FlexString `json:"majorversion"`
+	MinorVersion zimbraCommon.FlexString `json:"minorversion"`
+	MicroVersion zimbraCommon.FlexString `json:"microversion"`
+	Platform     string                  `json:"platform"`
+}
+
+type GetMailboxRequest struct {
+	Content GetMailboxRequestContent `json:"GetMailboxRequest"`
+}
+
+type GetMailboxRequestContent struct {
+	Urn  string `json:"_jsns"`
+	Mbox struct {
+		// ID is the zimbraId of the account.
+		ID string `json:"id"`
+	} `json:"mbox"`
+}
+
+type GetMailboxResponse struct {
+	Content struct {
+		Mbox []MailboxInfo `json:"mbox"`
+	} `json:"GetMailboxResponse"`
+}
+
+type MailboxInfo struct {
+	// MailboxID is the id of the mailbox in the mailstore database.
+	MailboxID int64 `json:"mbxid"`
+	// Size is the size of the mailbox in bytes.
+	Size int64 `json:"s"`
+}
+
+type GetAccountMembershipRequest struct {
+	Content GetAccountMembershipRequestContent `json:"GetAccountMembershipRequest"`
+}
+
+type GetAccountMembershipRequestContent struct {
+	Urn     string              `json:"_jsns"`
+	Account zimbraCommon.ByNode `json:"account"`
+}
+
+type GetAccountMembershipResponse struct {
+	Content struct {
+		DistributionLists []DistributionListMembership `json:"dl"`
+	} `json:"GetAccountMembershipResponse"`
+}
+
+// DistributionListMembership is a distribution list an entry belongs to.
+type DistributionListMembership struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Via is the name of the nested list through which the entry is a
+	// member, or "" for a direct membership.
+	Via   string                  `json:"via,omitempty"`
+	Attrs []zimbraCommon.AttrNode `json:"a,omitempty"`
+}
+
+type GetDistributionListMembershipRequest struct {
+	Content GetDistributionListMembershipRequestContent `json:"GetDistributionListMembershipRequest"`
+}
+
+type GetDistributionListMembershipRequestContent struct {
+	Urn              string              `json:"_jsns"`
+	DistributionList zimbraCommon.ByNode `json:"dl"`
+	Limit            int                 `json:"limit,omitempty"`
+	Offset           int                 `json:"offset,omitempty"`
+}
+
+type GetDistributionListMembershipResponse struct {
+	Content struct {
+		DistributionLists []DistributionListMembership `json:"dl"`
+	} `json:"GetDistributionListMembershipResponse"`
+}
