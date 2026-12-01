@@ -96,21 +96,28 @@ func (op ItemOperation) Not() ItemOperation {
 func (r *ActionResult) UnmarshalJSON(data []byte) error {
 	type plain ActionResult
 
+	return unmarshalOneOrFirst(data, (*plain)(r))
+}
+
+// unmarshalOneOrFirst decodes data into v when it is an object, or the first
+// element into v when it is an array (an empty array leaves v unchanged). v
+// must not implement json.Unmarshaler itself, to avoid a recursion.
+func unmarshalOneOrFirst(data []byte, v any) error {
 	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) > 0 && trimmed[0] == '[' {
-		var list []plain
-		if err := json.Unmarshal(trimmed, &list); err != nil {
-			return err
-		}
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return json.Unmarshal(trimmed, v)
+	}
 
-		if len(list) > 0 {
-			*r = ActionResult(list[0])
-		}
+	var list []json.RawMessage
+	if err := json.Unmarshal(trimmed, &list); err != nil {
+		return err
+	}
 
+	if len(list) == 0 {
 		return nil
 	}
 
-	return json.Unmarshal(trimmed, (*plain)(r))
+	return json.Unmarshal(list[0], v)
 }
 
 // NewFolderActionSelector returns a folder action applying op to the given

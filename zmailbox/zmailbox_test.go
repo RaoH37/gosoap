@@ -1013,3 +1013,38 @@ func TestContactLifecycle(t *testing.T) {
 		}
 	}
 }
+
+func TestImportAppointmentsRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	created, err := zcs.CreateFolderRequest(testPrefix+randString(6), zimbraMail.FolderViewAppointment, rootFolderId, nil)
+	if err != nil {
+		t.Fatalf("CreateFolderRequest: %v", err)
+	}
+
+	if len(created.Content.Folder) != 1 {
+		t.Fatalf("unexpected CreateFolderResponse: %+v", created.Content)
+	}
+
+	calendarID := created.Content.Folder[0].ID
+
+	t.Cleanup(func() {
+		if err := deleteFolder(zcs, calendarID); err != nil {
+			t.Errorf("cleanup calendar: %v", err)
+		}
+	})
+
+	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//gosoap//unittest//EN\r\n" +
+		"BEGIN:VEVENT\r\nUID:" + testPrefix + randString(12) + "\r\n" +
+		"DTSTAMP:20270101T090000Z\r\nDTSTART:20270101T100000Z\r\nDTEND:20270101T110000Z\r\n" +
+		"SUMMARY:Unit test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+
+	resp, err := zcs.ImportAppointmentsRequest(calendarID, ics, nil)
+	if err != nil {
+		t.Fatalf("ImportAppointmentsRequest: %v", err)
+	}
+
+	if resp.Content.Result.Count != 1 || resp.Content.Result.IDs == "" {
+		t.Errorf("unexpected ImportAppointmentsResponse: %+v", resp.Content.Result)
+	}
+}

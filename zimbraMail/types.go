@@ -110,6 +110,7 @@ const (
 	ContentTypeHTML        = "text/html"
 	ContentTypeAlternative = "multipart/alternative"
 	ContentTypeMixed       = "multipart/mixed"
+	ContentTypeCalendar    = "text/calendar"
 )
 
 // ContactsFolderID is the id of the default Contacts folder.
@@ -134,3 +135,6 @@ const (
 	// ContactMemberReset removes all the members before the others are applied.
 	ContactMemberReset = "reset"
 )
+
+// CalendarFolderID is the id of the default Calendar folder.
+const CalendarFolderID = "10"
