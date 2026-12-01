@@ -1,6 +1,6 @@
 package zimbraConnector
 
-import "github.com/RaoH37/gosoap/zimbraCommon"
+import "github.com/RaoH37/gosoap/v2/zimbraCommon"
 
 type Envelope struct {
 	Header *Header     `json:",omitempty"`

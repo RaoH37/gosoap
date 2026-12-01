@@ -2,7 +2,7 @@
 
 ## Projet
 
-`gosoap` (module `github.com/RaoH37/gosoap`) est un SDK Go pour les API SOAP admin et utilisateur de Zimbra et Carbonio.
+`gosoap` (module `github.com/RaoH37/gosoap/v2`) est un SDK Go pour les API SOAP admin et utilisateur de Zimbra et Carbonio.
 
 Objectifs :
 - exposer les appels SOAP jugés utiles ;

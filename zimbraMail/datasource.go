@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/RaoH37/gosoap/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
 )
 
 // DataSource is an external account (IMAP, POP3, CalDAV...) whose data is

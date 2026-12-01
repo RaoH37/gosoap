@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/RaoH37/gosoap/zimbraMail"
+	"github.com/RaoH37/gosoap/v2/zimbraMail"
 )
 
 func TestContactInfoHelpers(t *testing.T) {

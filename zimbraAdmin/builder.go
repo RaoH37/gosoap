@@ -1,7 +1,7 @@
 package zimbraAdmin
 
 import (
-	"github.com/RaoH37/gosoap/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
 )
 
 const Urn = "urn:zimbraAdmin"

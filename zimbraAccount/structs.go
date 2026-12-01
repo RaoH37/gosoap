@@ -1,6 +1,6 @@
 package zimbraAccount
 
-import "github.com/RaoH37/gosoap/zimbraCommon"
+import "github.com/RaoH37/gosoap/v2/zimbraCommon"
 
 type AuthRequest struct {
 	Content AuthRequestContent `json:"AuthRequest"`
