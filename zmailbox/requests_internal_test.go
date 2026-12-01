@@ -913,3 +913,49 @@ func TestOutgoingFilterRulesRequests(t *testing.T) {
 
 	call.AssertBody(t, `{"_jsns":"urn:zimbraMail","filterRules":{"filterRule":[{"name":"Copy","active":1}]}}`)
 }
+
+func TestGetInfoRequestAttrsAndPrefs(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetInfoRequest", `{"id":"zid-1","name":"user@example.com","publicURL":"https://mail.example.com",`+
+		`"used":5368709120,"rest":"https://mail.example.com/home/user@example.com",`+
+		`"attrs":{"_attrs":{"zimbraMailQuota":"0","zimbraMailAlias":["a@example.com","b@example.com"]}},`+
+		`"prefs":{"_attrs":{"zimbraPrefLocale":"fr"}},"cos":{"id":"cos-1","name":"default"}}`)
+
+	resp, err := zm.GetInfoRequest(nil, zimbraAccount.InfoSectionList{zimbraAccount.InfoSectionAttrs, zimbraAccount.InfoSectionPrefs})
+	if err != nil {
+		t.Fatalf("GetInfoRequest: %v", err)
+	}
+
+	c := resp.Content
+	if c.PublicURL != "https://mail.example.com" || c.Used != 5368709120 || c.Cos.ID != "cos-1" {
+		t.Errorf("unexpected response: %+v", c)
+	}
+
+	if got := c.Attrs.Values("zimbraMailAlias"); len(got) != 2 {
+		t.Errorf("zimbraMailAlias = %v", got)
+	}
+
+	if got := c.Prefs.Value("zimbraPrefLocale"); got != "fr" {
+		t.Errorf("zimbraPrefLocale = %q", got)
+	}
+}
+
+func TestGetFolderRequestOptions(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetFolderRequest", `{"folder":[{"id":"2","name":"Inbox","search":[{"id":"500","name":"Unread","query":"is:unread"}]}]}`)
+
+	resp, err := zm.GetFolderRequest("", func(req *zimbraMail.GetFolderRequest) {
+		depth := 0
+		req.Content.Depth = &depth
+		req.Content.Folder = &zimbraMail.FolderSelector{ID: "2"}
+	})
+	if err != nil {
+		t.Fatalf("GetFolderRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","depth":0,"folder":{"l":"2"}}`)
+
+	if len(resp.Content.Folders) != 1 || len(resp.Content.Folders[0].SearchFolders) != 1 {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}

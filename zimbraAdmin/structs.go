@@ -125,10 +125,11 @@ type GetAccountRequest struct {
 }
 
 type GetAccountRequestContent struct {
-	Account  zimbraCommon.ByNode     `json:"account"`
-	Urn      string                  `json:"_jsns"`
-	Attrs    zimbraCommon.StringList `json:"attrs,omitempty"`
-	ApplyCos zimbraCommon.ZBool      `json:"applyCos,omitempty"`
+	Account zimbraCommon.ByNode     `json:"account"`
+	Urn     string                  `json:"_jsns"`
+	Attrs   zimbraCommon.StringList `json:"attrs,omitempty"`
+	// ApplyCos is always sent: the server applies the COS when it is absent.
+	ApplyCos zimbraCommon.ZBool `json:"applyCos"`
 }
 
 type GetAccountResponse struct {
@@ -148,7 +149,7 @@ type GetAllConfigResponse struct {
 }
 
 type GetAllConfigResponseContent struct {
-	Attrs []zimbraCommon.AttrNode `json:"a"`
+	Attrs []zimbraCommon.AttrNode `json:"a,omitempty"`
 }
 
 type GetDistributionListRequest struct {
@@ -191,7 +192,7 @@ type CreateAccountRequestContent struct {
 	Urn      string                  `json:"_jsns"`
 	Name     string                  `json:"name"`
 	Password string                  `json:"password,omitempty"`
-	Attrs    []zimbraCommon.AttrNode `json:"a"`
+	Attrs    []zimbraCommon.AttrNode `json:"a,omitempty"`
 }
 
 type CreateAccountResponse struct {
@@ -210,7 +211,7 @@ type CreateCalendarResourceRequestContent struct {
 	Urn      string                  `json:"_jsns"`
 	Name     string                  `json:"name"`
 	Password string                  `json:"password,omitempty"`
-	Attrs    []zimbraCommon.AttrNode `json:"a"`
+	Attrs    []zimbraCommon.AttrNode `json:"a,omitempty"`
 }
 
 type CreateCalendarResourceResponse struct {
@@ -228,7 +229,7 @@ type CreateCosRequest struct {
 type CreateCosRequestContent struct {
 	Urn   string                     `json:"_jsns"`
 	Name  zimbraCommon.ContentString `json:"name"`
-	Attrs []zimbraCommon.AttrNode    `json:"a"`
+	Attrs []zimbraCommon.AttrNode    `json:"a,omitempty"`
 }
 
 type CreateCosResponse struct {
@@ -247,7 +248,7 @@ type CreateDistributionListRequestContent struct {
 	Urn     string                  `json:"_jsns"`
 	Name    string                  `json:"name"`
 	Dynamic zimbraCommon.ZBool      `json:"dynamic"`
-	Attrs   []zimbraCommon.AttrNode `json:"a"`
+	Attrs   []zimbraCommon.AttrNode `json:"a,omitempty"`
 }
 
 type CreateDistributionListResponse struct {
@@ -265,7 +266,7 @@ type CreateDomainRequest struct {
 type CreateDomainRequestContent struct {
 	Urn   string                  `json:"_jsns"`
 	Name  string                  `json:"name"`
-	Attrs []zimbraCommon.AttrNode `json:"a"`
+	Attrs []zimbraCommon.AttrNode `json:"a,omitempty"`
 }
 
 type CreateDomainResponse struct {
@@ -283,7 +284,7 @@ type ModifyAccountRequest struct {
 type ModifyRequestContent struct {
 	Urn   string                  `json:"_jsns"`
 	ID    string                  `json:"id"`
-	Attrs []zimbraCommon.AttrNode `json:"a"`
+	Attrs []zimbraCommon.AttrNode `json:"a,omitempty"`
 }
 
 type ModifyAccountResponse struct {
@@ -313,7 +314,7 @@ type ModifyCosRequest struct {
 type ModifyCosRequestContent struct {
 	Urn   string                     `json:"_jsns"`
 	ID    zimbraCommon.ContentString `json:"id"`
-	Attrs []zimbraCommon.AttrNode    `json:"a"`
+	Attrs []zimbraCommon.AttrNode    `json:"a,omitempty"`
 }
 
 type ModifyCosResponse struct {
@@ -333,7 +334,7 @@ type ModifyDistributionListResponse struct {
 }
 
 type ModifyDistributionListResponseContent struct {
-	Dls []GenericResponse `json:"cos"`
+	Dls []GenericResponse `json:"dl"`
 }
 
 type ModifyDomainRequest struct {
@@ -369,17 +370,19 @@ type NoOpRequestContent struct {
 }
 
 type SearchDirectoryParams struct {
-	Urn           string                  `json:"_jsns"`
-	Query         string                  `json:"query,omitempty"`
-	MaxResults    int                     `json:"maxResults,omitempty"`
-	Limit         int                     `json:"limit,omitempty"`
-	Offset        int                     `json:"offset,omitempty"`
-	Domain        string                  `json:"domain,omitempty"`
-	ApplyCos      zimbraCommon.ZBool      `json:"applyCos,omitempty"`
-	ApplyConfig   zimbraCommon.ZBool      `json:"applyConfig,omitempty"`
+	Urn        string `json:"_jsns"`
+	Query      string `json:"query,omitempty"`
+	MaxResults int    `json:"maxResults,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+	Offset     int    `json:"offset,omitempty"`
+	Domain     string `json:"domain,omitempty"`
+	// ApplyCos, ApplyConfig and SortAscending are always sent, as the server
+	// defaults them to true.
+	ApplyCos      zimbraCommon.ZBool      `json:"applyCos"`
+	ApplyConfig   zimbraCommon.ZBool      `json:"applyConfig"`
 	SortBy        string                  `json:"sortBy,omitempty"`
 	Types         SearchTypeList          `json:"types,omitempty"`
-	SortAscending zimbraCommon.ZBool      `json:"sortAscending,omitempty"`
+	SortAscending zimbraCommon.ZBool      `json:"sortAscending"`
 	CountOnly     zimbraCommon.ZBool      `json:"countOnly,omitempty"`
 	Attrs         zimbraCommon.StringList `json:"attrs,omitempty"`
 }
@@ -393,7 +396,12 @@ type SearchDirectoryResponse struct {
 }
 
 type SearchDirectoryResponseContent struct {
-	Count        int               `json:"num,omitempty"`
+	Count int `json:"num,omitempty"`
+	// More is true when more results are available after Limit.
+	More zimbraCommon.ZBool `json:"more"`
+	// SearchTotal is the total number of results.
+	SearchTotal  int               `json:"searchTotal"`
+	Aliases      []GenericResponse `json:"alias,omitempty"`
 	Accounts     []GenericResponse `json:"account,omitempty"`
 	Dls          []GenericResponse `json:"dl,omitempty"`
 	Domains      []GenericResponse `json:"domain,omitempty"`
@@ -435,7 +443,8 @@ type GetCalendarResourceRequestContent struct {
 	CalResource zimbraCommon.ByNode     `json:"calresource"`
 	Urn         string                  `json:"_jsns"`
 	Attrs       zimbraCommon.StringList `json:"attrs,omitempty"`
-	ApplyCos    zimbraCommon.ZBool      `json:"applyCos,omitempty"`
+	// ApplyCos is always sent: the server applies the COS when it is absent.
+	ApplyCos zimbraCommon.ZBool `json:"applyCos"`
 }
 
 type GetCalendarResourceResponse struct {
@@ -486,9 +495,10 @@ type GetServerRequest struct {
 }
 
 type GetServerRequestContent struct {
-	Server      zimbraCommon.ByNode     `json:"server"`
-	Urn         string                  `json:"_jsns"`
-	ApplyConfig zimbraCommon.ZBool      `json:"applyConfig,omitempty"`
+	Server zimbraCommon.ByNode `json:"server"`
+	Urn    string              `json:"_jsns"`
+	// ApplyConfig is always sent: the server applies it when it is absent.
+	ApplyConfig zimbraCommon.ZBool      `json:"applyConfig"`
 	Attrs       zimbraCommon.StringList `json:"attrs,omitempty"`
 }
 
@@ -505,10 +515,11 @@ type GetDomainRequest struct {
 }
 
 type GetDomainRequestContent struct {
-	Domain      zimbraCommon.ByNode     `json:"domain"`
-	Urn         string                  `json:"_jsns"`
-	Attrs       zimbraCommon.StringList `json:"attrs,omitempty"`
-	ApplyConfig zimbraCommon.ZBool      `json:"applyConfig,omitempty"`
+	Domain zimbraCommon.ByNode     `json:"domain"`
+	Urn    string                  `json:"_jsns"`
+	Attrs  zimbraCommon.StringList `json:"attrs,omitempty"`
+	// ApplyConfig is always sent: the server applies it when it is absent.
+	ApplyConfig zimbraCommon.ZBool `json:"applyConfig"`
 }
 
 type GetDomainResponse struct {
@@ -524,13 +535,14 @@ type GetQuotaUsageRequest struct {
 }
 
 type GetQuotaUsageRequestContent struct {
-	Urn           string             `json:"_jsns"`
-	Servers       zimbraCommon.ZBool `json:"allServers,omitempty"`
-	Domain        string             `json:"domain,omitempty"`
-	Limit         int                `json:"limit,omitempty"`
-	Offset        int                `json:"offset,omitempty"`
-	SortBy        string             `json:"sortBy,omitempty"`
-	SortAscending zimbraCommon.ZBool `json:"sortAscending,omitempty"`
+	Urn     string             `json:"_jsns"`
+	Servers zimbraCommon.ZBool `json:"allServers,omitempty"`
+	Domain  string             `json:"domain,omitempty"`
+	Limit   int                `json:"limit,omitempty"`
+	Offset  int                `json:"offset,omitempty"`
+	SortBy  string             `json:"sortBy,omitempty"`
+	// SortAscending is always sent, as the server defaults it to true.
+	SortAscending zimbraCommon.ZBool `json:"sortAscending"`
 	Refresh       zimbraCommon.ZBool `json:"refresh,omitempty"`
 }
 
@@ -539,7 +551,9 @@ type GetQuotaUsageResponse struct {
 }
 
 type GetQuotaUsageResponseContent struct {
-	Account []QuotaResponse `json:"account"`
+	Account     []QuotaResponse    `json:"account"`
+	More        zimbraCommon.ZBool `json:"more"`
+	SearchTotal int                `json:"searchTotal"`
 }
 
 type QuotaResponse struct {
@@ -582,12 +596,23 @@ type ZBackup struct {
 	Accounts   []ZBackupAccount `json:"accounts,omitempty"`
 }
 
+// Account returns the first account summary of the backup, or nil.
 func (b *ZBackup) Account() *ZBackupAccount {
+	if len(b.Accounts) == 0 {
+		return nil
+	}
+
 	return &b.Accounts[0]
 }
 
+// Date returns the date part (YYYYMMDD) of a backup label such as
+// "full-20240101.000000.000", or "" when the label is too short.
 func (b *ZBackup) Date() string {
 	runes := []rune(b.Label)
+	if len(runes) < 13 {
+		return ""
+	}
+
 	return string(runes[5:13])
 }
 

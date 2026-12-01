@@ -47,15 +47,38 @@ type GetInfoResponse struct {
 }
 
 type GetInfoResponseContent struct {
-	Version   string                  `json:"version"`
-	ID        string                  `json:"id"`
-	Name      string                  `json:"name"`
-	Rest      string                  `json:"rest"`
-	PublicURL string                  `json:"publicUrl"`
-	Used      int                     `json:"used"`
-	Attributs []zimbraCommon.AttrNode `json:"attr"`
-	Prefs     []zimbraCommon.AttrNode `json:"pref"`
-	Cos       zimbraCommon.IdNameNode `json:"cos"`
+	Version   string `json:"version"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Rest      string `json:"rest"`
+	PublicURL string `json:"publicURL"`
+	// Used is the mailbox size in bytes.
+	Used int64 `json:"used"`
+	// Attrs and Prefs are returned when the attrs and prefs sections are
+	// requested.
+	Attrs InfoAttrs               `json:"attrs"`
+	Prefs InfoAttrs               `json:"prefs"`
+	Cos   zimbraCommon.IdNameNode `json:"cos"`
+}
+
+// InfoAttrs holds the attributes or preferences of a GetInfoResponse.
+type InfoAttrs struct {
+	Attrs map[string]any `json:"_attrs"`
+}
+
+// Values returns the values of name: none when it is not set, one for a
+// single-valued attribute.
+func (a InfoAttrs) Values(name string) []string {
+	return zimbraCommon.AttrValues(a.Attrs, name)
+}
+
+// Value returns the first value of name, or "".
+func (a InfoAttrs) Value(name string) string {
+	if values := a.Values(name); len(values) > 0 {
+		return values[0]
+	}
+
+	return ""
 }
 
 type CreateIdentityRequest struct {

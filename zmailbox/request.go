@@ -75,8 +75,17 @@ func (s *ZMailbox) CreateFolderRequest(name string, view zimbraMail.FolderView, 
 	return &resp, nil
 }
 
-func (s *ZMailbox) GetFolderRequest(view zimbraMail.FolderView) (*zimbraMail.GetFolderResponse, error) {
+// GetFolderRequest returns the folder tree, restricted to view when it is not
+// empty. options, when not nil, can select a folder, limit the depth or
+// request the grantee names.
+func (s *ZMailbox) GetFolderRequest(view zimbraMail.FolderView, options ...func(*zimbraMail.GetFolderRequest)) (*zimbraMail.GetFolderResponse, error) {
 	req, resp := zimbraMail.NewGetFolderRequest(view, false, false, false)
+
+	for _, option := range options {
+		if option != nil {
+			option(req)
+		}
+	}
 
 	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
 		return nil, err
