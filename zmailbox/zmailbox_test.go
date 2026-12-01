@@ -1,6 +1,7 @@
 package zmailbox_test
 
 import (
+	"encoding/json"
 	"errors"
 	"math/rand"
 	"os"
@@ -1081,4 +1082,65 @@ func TestModifyDataSourceRequestUnknown(t *testing.T) {
 	}
 
 	t.Logf("%s: %s", fault.Code(), fault.Error())
+}
+
+// TestModifyFilterRulesRequest appends an inactive rule, then restores the
+// original rules, whatever the outcome.
+func TestModifyFilterRulesRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	before, err := zcs.GetFilterRulesRequest()
+	if err != nil {
+		t.Fatalf("GetFilterRulesRequest: %v", err)
+	}
+
+	original := before.Content.Rules()
+
+	t.Cleanup(func() {
+		if err := zcs.ModifyFilterRulesRequest(original); err != nil {
+			t.Errorf("restore filter rules: %v", err)
+		}
+	})
+
+	name := testPrefix + randString(6)
+	rule := zimbraMail.FilterRule{
+		Name:          name,
+		Active:        false,
+		FilterTests:   json.RawMessage(`[{"condition":"anyof","headerTest":[{"index":0,"header":"subject","stringComparison":"contains","value":"` + name + `"}]}]`),
+		FilterActions: json.RawMessage(`[{"actionKeep":[{"index":0}]}]`),
+	}
+
+	rules := append(append([]zimbraMail.FilterRule{}, original...), rule)
+
+	if err := zcs.ModifyFilterRulesRequest(rules); err != nil {
+		t.Fatalf("ModifyFilterRulesRequest: %v", err)
+	}
+
+	after, err := zcs.GetFilterRulesRequest()
+	if err != nil {
+		t.Fatalf("GetFilterRulesRequest: %v", err)
+	}
+
+	got := after.Content.Rules()
+	if len(got) != len(original)+1 {
+		t.Fatalf("expected %d rules, got %d", len(original)+1, len(got))
+	}
+
+	last := got[len(got)-1]
+	if last.Name != name || bool(last.Active) {
+		t.Errorf("unexpected rule: %+v", last)
+	}
+}
+
+func TestGetOutgoingFilterRulesRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	resp, err := zcs.GetOutgoingFilterRulesRequest()
+	if err != nil {
+		t.Fatalf("GetOutgoingFilterRulesRequest: %v", err)
+	}
+
+	for _, rule := range resp.Content.Rules() {
+		t.Logf("%s (active=%v)", rule.Name, rule.Active)
+	}
 }

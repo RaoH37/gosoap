@@ -1,6 +1,7 @@
 package zmailbox
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/RaoH37/gosoap/zimbraAccount"
@@ -846,4 +847,69 @@ func TestDeleteDataSourceRequestEmptyIsNotSent(t *testing.T) {
 	if calls := srv.Calls(); len(calls) != 0 {
 		t.Errorf("no request should be sent, got %d", len(calls))
 	}
+}
+
+func TestGetFilterRulesRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetFilterRulesRequest", `{"filterRules":[{"filterRule":[{"name":"Lists","active":true}]}]}`)
+
+	resp, err := zm.GetFilterRulesRequest()
+	if err != nil {
+		t.Fatalf("GetFilterRulesRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail"}`)
+
+	if rules := resp.Content.Rules(); len(rules) != 1 || rules[0].Name != "Lists" {
+		t.Errorf("unexpected rules: %+v", rules)
+	}
+}
+
+func TestModifyFilterRulesRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ModifyFilterRulesRequest", `{}`)
+
+	rules := []zimbraMail.FilterRule{{
+		Name:          "Discard spam",
+		Active:        true,
+		FilterTests:   json.RawMessage(`[{"condition":"allof","headerTest":[{"index":0,"header":"X-Spam-Flag","stringComparison":"is","value":"YES"}]}]`),
+		FilterActions: json.RawMessage(`[{"actionDiscard":[{"index":0}]}]`),
+	}}
+
+	if err := zm.ModifyFilterRulesRequest(rules); err != nil {
+		t.Fatalf("ModifyFilterRulesRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","filterRules":{"filterRule":[{"name":"Discard spam","active":1,`+
+		`"filterTests":[{"condition":"allof","headerTest":[{"index":0,"header":"X-Spam-Flag","stringComparison":"is","value":"YES"}]}],`+
+		`"filterActions":[{"actionDiscard":[{"index":0}]}]}]}}`)
+}
+
+func TestOutgoingFilterRulesRequests(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetOutgoingFilterRulesRequest", `{"filterRules":[{"filterRule":[{"name":"Copy","active":true}]}]}`)
+	srv.Reply("ModifyOutgoingFilterRulesRequest", `{}`)
+
+	resp, err := zm.GetOutgoingFilterRulesRequest()
+	if err != nil {
+		t.Fatalf("GetOutgoingFilterRulesRequest: %v", err)
+	}
+
+	rules := resp.Content.Rules()
+	if len(rules) != 1 {
+		t.Fatalf("unexpected rules: %+v", rules)
+	}
+
+	if err := zm.ModifyOutgoingFilterRulesRequest(rules); err != nil {
+		t.Fatalf("ModifyOutgoingFilterRulesRequest: %v", err)
+	}
+
+	call := srv.LastCall(t)
+
+	// Outgoing rules must never be saved as incoming rules (zm-ruby-client bug).
+	if call.Name != "ModifyOutgoingFilterRulesRequest" {
+		t.Errorf("request = %s, want ModifyOutgoingFilterRulesRequest", call.Name)
+	}
+
+	call.AssertBody(t, `{"_jsns":"urn:zimbraMail","filterRules":{"filterRule":[{"name":"Copy","active":1}]}}`)
 }

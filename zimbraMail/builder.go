@@ -289,3 +289,31 @@ func NewDeleteDataSourceRequest(sources ...DataSourceRef) (*DeleteDataSourceRequ
 		Content: DeleteDataSourceRequestContent{Urn: Urn, Sources: sources},
 	}, DeleteDataSourceResponse{}
 }
+
+func NewGetFilterRulesRequest() (*GetFilterRulesRequest, GetFilterRulesResponse) {
+	return &GetFilterRulesRequest{
+		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
+	}, GetFilterRulesResponse{}
+}
+
+// NewModifyFilterRulesRequest replaces all the incoming filter rules with
+// rules (none removes them all).
+func NewModifyFilterRulesRequest(rules []FilterRule) (*ModifyFilterRulesRequest, ModifyFilterRulesResponse) {
+	return &ModifyFilterRulesRequest{
+		Content: ModifyFilterRulesRequestContent{Urn: Urn, FilterRules: newFilterRules(rules)},
+	}, ModifyFilterRulesResponse{}
+}
+
+func NewGetOutgoingFilterRulesRequest() (*GetOutgoingFilterRulesRequest, GetOutgoingFilterRulesResponse) {
+	return &GetOutgoingFilterRulesRequest{
+		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
+	}, GetOutgoingFilterRulesResponse{}
+}
+
+// NewModifyOutgoingFilterRulesRequest replaces all the outgoing filter rules
+// with rules (none removes them all).
+func NewModifyOutgoingFilterRulesRequest(rules []FilterRule) (*ModifyOutgoingFilterRulesRequest, ModifyOutgoingFilterRulesResponse) {
+	return &ModifyOutgoingFilterRulesRequest{
+		Content: ModifyOutgoingFilterRulesRequestContent{Urn: Urn, FilterRules: newFilterRules(rules)},
+	}, ModifyOutgoingFilterRulesResponse{}
+}

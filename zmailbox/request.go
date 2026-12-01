@@ -543,3 +543,43 @@ func (s *ZMailbox) DeleteDataSourceRequest(sources ...zimbraMail.DataSourceRef) 
 
 	return s.Connector.InvokeContext(s.context(), req, &resp)
 }
+
+// GetFilterRulesRequest returns the incoming filter rules. Use
+// resp.Content.Rules() to read them.
+func (s *ZMailbox) GetFilterRulesRequest() (*zimbraMail.GetFilterRulesResponse, error) {
+	req, resp := zimbraMail.NewGetFilterRulesRequest()
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifyFilterRulesRequest replaces all the incoming filter rules with rules,
+// in order. To change one rule, read them all, change it and send them all.
+func (s *ZMailbox) ModifyFilterRulesRequest(rules []zimbraMail.FilterRule) error {
+	req, resp := zimbraMail.NewModifyFilterRulesRequest(rules)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// GetOutgoingFilterRulesRequest returns the outgoing filter rules. Use
+// resp.Content.Rules() to read them.
+func (s *ZMailbox) GetOutgoingFilterRulesRequest() (*zimbraMail.GetOutgoingFilterRulesResponse, error) {
+	req, resp := zimbraMail.NewGetOutgoingFilterRulesRequest()
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifyOutgoingFilterRulesRequest replaces all the outgoing filter rules
+// with rules, in order.
+func (s *ZMailbox) ModifyOutgoingFilterRulesRequest(rules []zimbraMail.FilterRule) error {
+	req, resp := zimbraMail.NewModifyOutgoingFilterRulesRequest(rules)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
