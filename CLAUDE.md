@@ -30,7 +30,7 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 
 ### Ajouter un appel SOAP
 
-1. Dans le paquet du namespace (`structs.go`), déclare `XxxRequest` / `XxxRequestContent` et `XxxResponse`.
+1. Dans le paquet du namespace, déclare `XxxRequest` / `XxxRequestContent` et `XxxResponse` : dans `structs.go`, ou dans un fichier propre au domaine quand il a ses types et helpers (`datasource.go`, `filter.go`…).
    **Le nom du type Go doit être exactement le nom de la requête Zimbra** : `getSoapRequestName` le déduit par réflexion. La balise JSON du champ `Content` doit porter le même nom.
 2. Dans `builder.go`, ajoute `NewXxxRequest(...) (*XxxRequest, XxxResponse)`, qui renseigne l'`Urn`.
 3. Dans `zadmin/request.go` ou `zmailbox/request.go`, ajoute la méthode du client, qui appelle `s.Connector.InvokeContext(s.context(), req, &resp)`. Passe `nil` comme réponse uniquement si aucune réponse n'est attendue.
