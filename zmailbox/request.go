@@ -391,3 +391,48 @@ func (s *ZMailbox) GetTagRequest() (*zimbraMail.GetTagResponse, error) {
 
 	return &resp, nil
 }
+
+// GetMsgRequest returns the message id, with its HTML body when there is
+// one. options, when not nil, can request headers, the raw content, mark it
+// as read...
+func (s *ZMailbox) GetMsgRequest(id string, options func(*zimbraMail.GetMsgRequest)) (*zimbraMail.GetMsgResponse, error) {
+	req, resp := zimbraMail.NewGetMsgRequest(id)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// MsgActionRequest applies action to messages (read, flag, move, spam,
+// trash, delete, update...).
+func (s *ZMailbox) MsgActionRequest(action zimbraMail.ActionSelector) (*zimbraMail.MsgActionResponse, error) {
+	req, resp := zimbraMail.NewMsgActionRequest(action)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// SendMsgRequest sends msg (see zimbraMail.NewMsgToSend). options, when not
+// nil, can for example disable the copy in the Sent folder.
+func (s *ZMailbox) SendMsgRequest(msg zimbraMail.MsgToSend, options func(*zimbraMail.SendMsgRequest)) (*zimbraMail.SendMsgResponse, error) {
+	req, resp := zimbraMail.NewSendMsgRequest(msg)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}

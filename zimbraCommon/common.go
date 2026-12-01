@@ -104,11 +104,13 @@ func (zb ZBool) MarshalJSON() ([]byte, error) {
 	return []byte("0"), nil
 }
 
+// UnmarshalJSON accepts 1, "1", true, "true" and "TRUE" as true; anything
+// else is false.
 func (zb *ZBool) UnmarshalJSON(data []byte) error {
-	s := string(data)
-	if s == "1" || s == `"1"` {
+	switch strings.ToLower(strings.Trim(string(data), `"`)) {
+	case "1", "true":
 		*zb = true
-	} else {
+	default:
 		*zb = false
 	}
 	return nil
