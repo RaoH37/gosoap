@@ -12,13 +12,19 @@ const (
 	FolderViewTask        FolderView = "task"
 )
 
+// ItemOperation is the "op" attribute of a mail action. Most operations can
+// be negated with a "!" prefix: see ItemOperation.Not.
 type ItemOperation string
 
 const (
-	ItemOperationUnCheck             ItemOperation = "[!]check"
-	ItemOperationUnDisableactivesync ItemOperation = "[!]disableactivesync"
-	ItemOperationUnGrant             ItemOperation = "[!]grant"
-	ItemOperationUnSyncon            ItemOperation = "[!]syncon"
+	ItemOperationCheck               ItemOperation = "check"
+	ItemOperationUnCheck             ItemOperation = "!check"
+	ItemOperationDisableactivesync   ItemOperation = "disableactivesync"
+	ItemOperationUnDisableactivesync ItemOperation = "!disableactivesync"
+	ItemOperationGrant               ItemOperation = "grant"
+	ItemOperationUnGrant             ItemOperation = "!grant"
+	ItemOperationSyncon              ItemOperation = "syncon"
+	ItemOperationUnSyncon            ItemOperation = "!syncon"
 	ItemOperationAcceptsubsreq       ItemOperation = "acceptSubsReq"
 	ItemOperationAddmembers          ItemOperation = "addMembers"
 	ItemOperationAddowners           ItemOperation = "addOwners"
