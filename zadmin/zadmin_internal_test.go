@@ -2,13 +2,12 @@ package zadmin
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
+
+	"github.com/RaoH37/gosoap/internal/testutil"
+	"github.com/RaoH37/gosoap/zimbraConnector"
 )
 
 func TestBuildUrl(t *testing.T) {
@@ -30,28 +29,18 @@ func TestBuildUrl(t *testing.T) {
 	}
 }
 
-// fakeServer answers every SOAP call with body and records the requested paths.
-func fakeServer(t *testing.T, body string) (*httptest.Server, <-chan string) {
+// newTestAdmin returns a client talking to a fake server.
+func newTestAdmin(t *testing.T) (*ZAdmin, *testutil.Server) {
 	t.Helper()
 
-	paths := make(chan string, 16)
+	srv := testutil.NewServer(t)
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		paths <- r.URL.Path
-
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(srv.Close)
-
-	return srv, paths
+	return NewZAdmin(srv.URL(), "admin@example.com", "secret"), srv
 }
 
 func TestAuthRequest(t *testing.T) {
-	srv, paths := fakeServer(t, `{"Body":{"AuthResponse":{"authToken":[{"_content":"abc"}],"lifetime":3600}}}`)
-
-	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("AuthRequest", `{"authToken":[{"_content":"abc"}],"lifetime":3600}`)
 
 	resp, err := zcs.AuthRequest()
 	if err != nil {
@@ -62,15 +51,29 @@ func TestAuthRequest(t *testing.T) {
 		t.Errorf("unexpected token in response: %+v", resp.Content.TOKEN)
 	}
 
-	if got := <-paths; got != "/service/admin/soap/AuthRequest" {
-		t.Errorf("path = %q, want %q", got, "/service/admin/soap/AuthRequest")
+	call := srv.LastCall(t)
+
+	if call.Path != "/service/admin/soap/AuthRequest" {
+		t.Errorf("path = %q, want %q", call.Path, "/service/admin/soap/AuthRequest")
+	}
+
+	call.AssertBody(t, `{"_jsns":"urn:zimbraAdmin","name":"admin@example.com","password":"secret"}`)
+}
+
+func TestFaultIsReturned(t *testing.T) {
+	zcs, srv := newTestAdmin(t)
+	srv.ReplyFault("GetAccountRequest", "account.NO_SUCH_ACCOUNT", "no such account: foo@example.com")
+
+	_, err := zcs.GetAccountRequest("", "foo@example.com", nil, false)
+
+	if !zimbraConnector.IsFault(err, "account.NO_SUCH_ACCOUNT") {
+		t.Fatalf("error = %v, want a account.NO_SUCH_ACCOUNT fault", err)
 	}
 }
 
 func TestWithContextCanceled(t *testing.T) {
-	srv, _ := fakeServer(t, `{"Body":{}}`)
-
-	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("NoOpRequest", `{}`)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -86,46 +89,22 @@ func TestWithContextCanceled(t *testing.T) {
 }
 
 func TestWithContextSharesAuthentication(t *testing.T) {
-	headers := make(chan json.RawMessage, 1)
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("NoOpRequest", `{}`)
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var env struct {
-			Header json.RawMessage
-		}
-		if err := json.NewDecoder(r.Body).Decode(&env); err != nil {
-			t.Errorf("decode request: %v", err)
-		}
-		headers <- env.Header
-
-		_, _ = io.WriteString(w, `{"Body":{}}`)
-	}))
-	t.Cleanup(srv.Close)
-
-	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
 	zcs.SetToken("token-value")
 
 	if err := zcs.WithContext(context.Background()).NoOpRequest(); err != nil {
 		t.Fatalf("NoOpRequest: %v", err)
 	}
 
-	var header struct {
-		Context struct {
-			Token string `json:"authToken"`
-		} `json:"context"`
-	}
-	if err := json.Unmarshal(<-headers, &header); err != nil {
-		t.Fatalf("decode header: %v", err)
-	}
-
-	if header.Context.Token != "token-value" {
-		t.Errorf("authToken = %q, want %q", header.Context.Token, "token-value")
-	}
+	testutil.AssertJSONEqual(t, srv.LastCall(t).Header,
+		`{"_jsns":"urn:zimbra","authToken":"token-value","userAgent":{"name":"gosoap"}}`)
 }
 
 func TestCopyCosRequestDecodesResponse(t *testing.T) {
-	srv, _ := fakeServer(t, `{"Body":{"CopyCosResponse":{"_jsns":"urn:zimbraAdmin","cos":[{"id":"cos-id","name":"copy"}]}}}`)
-
-	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("CopyCosRequest", `{"_jsns":"urn:zimbraAdmin","cos":[{"id":"cos-id","name":"copy"}]}`)
 
 	resp, err := zcs.CopyCosRequest("", "default", "copy")
 	if err != nil {
@@ -138,9 +117,7 @@ func TestCopyCosRequestDecodesResponse(t *testing.T) {
 }
 
 func TestSetTokenOnCopyIsShared(t *testing.T) {
-	srv, _ := fakeServer(t, `{"Body":{}}`)
-
-	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+	zcs, _ := newTestAdmin(t)
 	zcs.WithContext(context.Background()).SetToken("shared-token")
 
 	if got := zcs.GetToken(); got != "shared-token" {
@@ -154,10 +131,8 @@ func TestSetTokenOnCopyIsShared(t *testing.T) {
 
 // TestConcurrentUse is meant to be run with -race.
 func TestConcurrentUse(t *testing.T) {
-	// The capture channel is buffered enough for the 8 requests below.
-	srv, _ := fakeServer(t, `{"Body":{}}`)
-
-	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("NoOpRequest", `{}`)
 
 	var wg sync.WaitGroup
 
