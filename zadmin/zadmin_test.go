@@ -848,3 +848,119 @@ func TestGetAllMailboxesRequest(t *testing.T) {
 		t.Logf("%v", mbox)
 	}
 }
+
+func TestCountObjectsRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	resp, err := zcs.CountObjectsRequest(zimbraAdmin.CountObjectsDomain)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	if resp.Content.Num < 1 {
+		t.Errorf("expected at least 1 domain, got %d", resp.Content.Num)
+	}
+
+	t.Logf("%d domains", resp.Content.Num)
+}
+
+func TestGetVersionInfoRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	resp, err := zcs.GetVersionInfoRequest()
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	info := only(t, resp.Content.Info, "info")
+
+	if info.Version == "" || info.MajorVersion == "" {
+		t.Errorf("incomplete version info: %+v", info)
+	}
+
+	t.Logf("%s (%s)", info.Version, info.Platform)
+}
+
+// testAccountID returns the zimbraId of GOSOAP_ACCOUNT_NAME.
+func testAccountID(t *testing.T, zcs *zadmin.ZAdmin) string {
+	t.Helper()
+
+	resp, err := zcs.GetAccountRequest("", env(t, "GOSOAP_ACCOUNT_NAME"), zimbraCommon.StringList{"zimbraId"}, false)
+	if err != nil {
+		t.Fatalf("GetAccountRequest: %v", err)
+	}
+
+	return first(t, resp.Content.Account, "").ID
+}
+
+func TestGetMailboxRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	resp, err := zcs.GetMailboxRequest(testAccountID(t, zcs))
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	mbox := only(t, resp.Content.Mbox, "mbox")
+
+	if mbox.MailboxID == 0 {
+		t.Errorf("mailbox id is 0")
+	}
+
+	t.Logf("mailbox %d, %d bytes", mbox.MailboxID, mbox.Size)
+}
+
+func TestFlushCacheRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	entry := zimbraCommon.NewByNode(zimbraCommon.ID, testAccountID(t, zcs))
+
+	if err := zcs.FlushCacheRequest(zimbraAdmin.CacheTypeList{zimbraAdmin.CacheTypeAccount}, false, entry); err != nil {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestGetAccountMembershipRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	resp, err := zcs.GetAccountMembershipRequest("", env(t, "GOSOAP_ACCOUNT_NAME"))
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	for _, dl := range resp.Content.DistributionLists {
+		if dl.ID == "" || dl.Name == "" {
+			t.Errorf("distribution list without id or name: %+v", dl)
+		}
+
+		t.Logf("%s (via %q)", dl.Name, dl.Via)
+	}
+}
+
+func TestGetDistributionListMembershipRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	resp, err := zcs.GetDistributionListMembershipRequest("", env(t, "GOSOAP_DL_NAME"), 0, 0)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+
+	for _, dl := range resp.Content.DistributionLists {
+		if dl.ID == "" || dl.Name == "" {
+			t.Errorf("distribution list without id or name: %+v", dl)
+		}
+
+		t.Logf("%s (via %q)", dl.Name, dl.Via)
+	}
+}
+
+// only returns the single element of objs, failing the test otherwise.
+func only[T any](t *testing.T, objs []T, what string) T {
+	t.Helper()
+
+	if len(objs) != 1 {
+		t.Fatalf("expected 1 %s in response, got %d", what, len(objs))
+	}
+
+	return objs[0]
+}
