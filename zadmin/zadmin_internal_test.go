@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 )
 
@@ -134,4 +135,45 @@ func TestCopyCosRequestDecodesResponse(t *testing.T) {
 	if len(resp.Content.Cos) != 1 || resp.Content.Cos[0].Name != "copy" {
 		t.Errorf("unexpected CopyCosResponse: %+v", resp.Content)
 	}
+}
+
+func TestSetTokenOnCopyIsShared(t *testing.T) {
+	srv, _ := fakeServer(t, `{"Body":{}}`)
+
+	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+	zcs.WithContext(context.Background()).SetToken("shared-token")
+
+	if got := zcs.GetToken(); got != "shared-token" {
+		t.Errorf("GetToken() = %q, want %q", got, "shared-token")
+	}
+
+	if token := zcs.GetParsedToken(); token == nil || token.String() != "shared-token" {
+		t.Errorf("GetParsedToken() = %v, want %q", token, "shared-token")
+	}
+}
+
+// TestConcurrentUse is meant to be run with -race.
+func TestConcurrentUse(t *testing.T) {
+	// The capture channel is buffered enough for the 8 requests below.
+	srv, _ := fakeServer(t, `{"Body":{}}`)
+
+	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+
+	var wg sync.WaitGroup
+
+	for i := 0; i < 8; i++ {
+		wg.Add(4)
+
+		go func() { defer wg.Done(); zcs.SetToken("token") }()
+		go func() { defer wg.Done(); _ = zcs.GetToken() }()
+		go func() { defer wg.Done(); zcs.setServerId("server") }()
+		go func() {
+			defer wg.Done()
+			if err := zcs.WithContext(context.Background()).NoOpRequest(); err != nil {
+				t.Errorf("NoOpRequest: %v", err)
+			}
+		}()
+	}
+
+	wg.Wait()
 }

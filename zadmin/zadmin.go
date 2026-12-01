@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/RaoH37/gosoap/internal/session"
 	"github.com/RaoH37/gosoap/zimbraCommon"
 	"github.com/RaoH37/gosoap/zimbraConnector"
 )
@@ -31,6 +32,7 @@ func NewZAdmin(url string, login string, password string, opts ...ZAdminOption) 
 	}
 
 	client.buildConnector()
+	client.session = session.New(client.Connector, client.serverId)
 
 	return client
 }
@@ -94,7 +96,13 @@ func WithServerId(serverId string) ZAdminOption {
 	}
 }
 
+// ZAdmin is a client for the Zimbra admin SOAP API. Its methods are safe for
+// concurrent use once it is configured.
 type ZAdmin struct {
+	// Token mirrors the last token set with SetToken. Reading it directly is not
+	// safe while SetToken may run concurrently.
+	//
+	// Deprecated: use GetParsedToken, which is safe for concurrent use.
 	Token                *zimbraCommon.Token
 	url                  string
 	insecure             bool
@@ -104,23 +112,28 @@ type ZAdmin struct {
 	retryWaitingDuration time.Duration
 	userAgent            string
 	timeout              time.Duration
-	serverId             string
-	accountContext       *zimbraCommon.ByNode
-	Connector            *zimbraConnector.Connector
-	ctx                  context.Context
+	// serverId is only the initial value set by WithServerId; the live value
+	// is held by session.
+	serverId  string
+	Connector *zimbraConnector.Connector
+	session   *session.Session
+	ctx       context.Context
 }
 
+// GetToken returns the current raw authentication token, or "" when none is set.
 func (s *ZAdmin) GetToken() string {
-	if s.Token == nil {
-		return ""
-	}
-
-	return s.Token.String()
+	return s.session.RawToken()
 }
 
+// GetParsedToken returns the current authentication token, or nil when none is set.
+func (s *ZAdmin) GetParsedToken() *zimbraCommon.Token {
+	return s.session.Token()
+}
+
+// SetToken sets the authentication token used by this client and all the
+// copies returned by WithContext.
 func (s *ZAdmin) SetToken(rawToken string) {
-	s.Token = zimbraCommon.NewToken(rawToken)
-	s.Connector.SetHeaderContext(rawToken, s.serverId, s.accountContext)
+	s.session.SetToken(rawToken, func(token *zimbraCommon.Token) { s.Token = token })
 }
 
 func (s *ZAdmin) buildConnector() {
@@ -133,21 +146,20 @@ func (s *ZAdmin) newConnector() *zimbraConnector.Connector {
 
 func (s *ZAdmin) setAccountContext(id string, name string) {
 	by := zimbraCommon.NewByIdOrNameNode(id, name)
-	s.accountContext = &by
-	s.Connector.SetHeaderContext(s.GetToken(), s.serverId, s.accountContext)
+	s.session.SetAccount(&by)
 }
 
 func (s *ZAdmin) setServerId(serverId string) {
-	s.serverId = serverId
-	s.Connector.SetHeaderContext(s.GetToken(), s.serverId, s.accountContext)
+	s.session.SetServerID(serverId)
 }
 
 // WithContext returns a shallow copy of the client whose SOAP calls use ctx,
 // allowing callers to cancel them or set a deadline. The copy shares the
-// connector (and therefore the authentication header) with the original.
+// connector and the authentication state with the original.
 // A nil ctx is treated as context.Background().
 func (s *ZAdmin) WithContext(ctx context.Context) *ZAdmin {
-	c := *s
+	var c ZAdmin
+	s.session.ReadLocked(func() { c = *s })
 	c.ctx = ctx
 
 	return &c

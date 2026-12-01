@@ -233,7 +233,7 @@ func (s *ZAdmin) GetLicenseRequest() (*zimbraAdmin.GetLicenseResponse, error) {
 func (s *ZAdmin) GetQuotaUsageRequest(serverId string, domain string, allServers bool) (*zimbraAdmin.GetQuotaUsageResponse, error) {
 	var connector *zimbraConnector.Connector
 
-	if serverId != s.serverId {
+	if serverId != s.session.ServerID() {
 		// Use another connector for this request
 		connector = s.newConnector()
 		connector.SetHeaderContext(s.GetToken(), serverId, nil)
@@ -253,7 +253,7 @@ func (s *ZAdmin) GetQuotaUsageRequest(serverId string, domain string, allServers
 func (s *ZAdmin) GetAllMailboxesRequest(serverId string) (*zimbraAdmin.GetAllMailboxesResponse, error) {
 	var connector *zimbraConnector.Connector
 
-	if serverId != s.serverId {
+	if serverId != s.session.ServerID() {
 		// Use another connector for this request
 		connector = s.newConnector()
 		connector.SetHeaderContext(s.GetToken(), serverId, nil)

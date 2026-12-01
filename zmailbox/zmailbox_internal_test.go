@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -85,4 +86,39 @@ func TestWithContextCanceled(t *testing.T) {
 	if resp.Content.Name != "user@example.com" {
 		t.Errorf("name = %q, want %q", resp.Content.Name, "user@example.com")
 	}
+}
+
+func TestBuildConnectorKeepsToken(t *testing.T) {
+	zm, _ := newTestMailbox(t, `{"Body":{}}`)
+
+	zm.SetToken("kept-token")
+	zm.BuildConnector()
+
+	if got := zm.GetToken(); got != "kept-token" {
+		t.Errorf("GetToken() after BuildConnector = %q, want %q", got, "kept-token")
+	}
+}
+
+// TestConcurrentUse is meant to be run with -race.
+func TestConcurrentUse(t *testing.T) {
+	// The capture channel is buffered enough for the 8 requests below.
+	zm, _ := newTestMailbox(t, `{"Body":{"GetInfoResponse":{}}}`)
+
+	var wg sync.WaitGroup
+
+	for i := 0; i < 8; i++ {
+		wg.Add(4)
+
+		go func() { defer wg.Done(); zm.SetToken("token") }()
+		go func() { defer wg.Done(); _ = zm.IsTokenValid() }()
+		go func() { defer wg.Done(); _ = zm.GetParsedToken() }()
+		go func() {
+			defer wg.Done()
+			if _, err := zm.WithContext(context.Background()).GetInfoRequest(nil, zimbraAccount.InfoSectionList{}); err != nil {
+				t.Errorf("GetInfoRequest: %v", err)
+			}
+		}()
+	}
+
+	wg.Wait()
 }
