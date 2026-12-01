@@ -959,3 +959,95 @@ func TestGetFolderRequestOptions(t *testing.T) {
 		t.Errorf("unexpected response: %+v", resp.Content)
 	}
 }
+
+func TestSearchRequestOptionsAndMessages(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SearchRequest", `{"sortBy":"dateDesc","offset":0,"more":true,"m":[{"id":"300","l":"2","d":1700000000000,"s":1234,"f":"u","tn":"work","su":"Report","fr":"Please find","mid":"<abc@example.com>","sf":"1700000000000","e":[{"t":"f","a":"alice@example.com","p":"Alice"}]}]}`)
+
+	resp, err := zm.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 50, zimbraMail.InFolderQuery("2", "5"), func(req *zimbraMail.SearchRequest) {
+		req.Content.SortBy = zimbraMail.SortByDateDesc
+		req.Content.Headers = []zimbraMail.AttributeName{{Name: "messageIdHeader"}}
+		req.Content.Recip = zimbraMail.RecipBoth
+	})
+	if err != nil {
+		t.Fatalf("SearchRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","types":"message","limit":50,"query":"inid:\"2\" OR inid:\"5\"","sortBy":"dateDesc","header":[{"n":"messageIdHeader"}],"recip":"2"}`)
+
+	c := resp.Content
+	if !c.More || len(c.Messages) != 1 {
+		t.Fatalf("unexpected response: %+v", c)
+	}
+
+	m := c.Messages[0]
+	if m.Subject != "Report" || m.Fragment != "Please find" || m.MessageID != "<abc@example.com>" || m.Size != 1234 || m.SortField != "1700000000000" {
+		t.Errorf("unexpected message: %+v", m)
+	}
+
+	if from := m.Addresses(zimbraMail.EmailAddressFrom); len(from) != 1 || from[0].Address != "alice@example.com" {
+		t.Errorf("from = %+v", from)
+	}
+}
+
+func TestSearchRequestIDs(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SearchRequest", `{"more":false,"hit":[{"id":"300","sf":"a"},{"id":"301"}]}`)
+
+	resp, err := zm.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 0, "is:unread", func(req *zimbraMail.SearchRequest) {
+		req.Content.ResultMode = zimbraMail.ResultModeIDs
+	})
+	if err != nil {
+		t.Fatalf("SearchRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","types":"message","query":"is:unread","resultMode":"IDS"}`)
+
+	if ids := resp.Content.IDs(); len(ids) != 2 || ids[0] != "300" || ids[1] != "301" {
+		t.Errorf("IDs() = %v", ids)
+	}
+}
+
+func TestSearchRequestCalendarItemsAndDocuments(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SearchRequest", `{
+		"appt":[{"id":"400","uid":"u-1","l":"10","name":"Meeting","fr":"Agenda","invId":"400-399","compNum":0,"allDay":false,"dur":3600000,
+			"inst":[{"s":1800000000000,"ridZ":"20270115T100000Z"}],"or":{"a":"bob@example.com","d":"Bob"},"isOrg":true,"status":"CONF","ptst":"AC","alarm":true}],
+		"task":[{"id":"500","uid":"u-2","l":"15","name":"Todo","priority":"1","percentComplete":"50","status":"INPR","invId":"500-499"}],
+		"doc":[{"id":"600","uuid":"d-1","name":"report.pdf","s":2048,"l":"16","ct":"application/pdf","ver":3,"leb":"alice","cr":"bob","cd":1700000000000,"descEnabled":true,
+			"acl":{"grant":[{"gt":"usr","zid":"z-1","perm":"r"}]}}]
+	}`)
+
+	resp, err := zm.SearchRequest([]string{zimbraMail.SearchTypeAppointment, zimbraMail.SearchTypeTask, zimbraMail.SearchTypeDocument}, 0, 0, "", func(req *zimbraMail.SearchRequest) {
+		req.Content.CalExpandInstStart = 1800000000000
+		req.Content.CalExpandInstEnd = 1900000000000
+	})
+	if err != nil {
+		t.Fatalf("SearchRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","types":"appointment,task,document","calExpandInstStart":1800000000000,"calExpandInstEnd":1900000000000}`)
+
+	c := resp.Content
+	if len(c.Appointments) != 1 || len(c.Tasks) != 1 || len(c.Documents) != 1 {
+		t.Fatalf("unexpected response: %+v", c)
+	}
+
+	a := c.Appointments[0]
+	if a.Name != "Meeting" || a.Fragment != "Agenda" || a.InviteID != "400-399" || a.Duration != 3600000 || !bool(a.IsOrganizer) || !bool(a.Alarm) {
+		t.Errorf("unexpected appointment: %+v", a)
+	}
+
+	if len(a.Instances) != 1 || a.Instances[0].Start != 1800000000000 || a.Organizer == nil || a.Organizer.Address != "bob@example.com" {
+		t.Errorf("unexpected appointment instances or organizer: %+v", a)
+	}
+
+	if task := c.Tasks[0]; task.Priority != "1" || task.PercentComplete != "50" || task.Status != "INPR" {
+		t.Errorf("unexpected task: %+v", task)
+	}
+
+	d := c.Documents[0]
+	if d.Name != "report.pdf" || d.Size != 2048 || d.Version != 3 || d.LastEditedBy != "alice" || !bool(d.DescriptionEnabled) || d.ACL == nil || len(d.ACL.Grants) != 1 {
+		t.Errorf("unexpected document: %+v", d)
+	}
+}

@@ -124,8 +124,17 @@ func (s *ZMailbox) GetSignaturesRequest() (*zimbraAccount.GetSignaturesResponse,
 	return &resp, nil
 }
 
-func (s *ZMailbox) SearchRequest(types []string, offset int, limit int, query string) (*zimbraMail.SearchResponse, error) {
+// SearchRequest searches the items of the given types (zimbraMail.SearchType*
+// values) matching query. options can set the other parameters of the
+// request (sortBy, resultMode, headers, recip, calExpandInstStart/End...).
+func (s *ZMailbox) SearchRequest(types []string, offset int, limit int, query string, options ...func(*zimbraMail.SearchRequest)) (*zimbraMail.SearchResponse, error) {
 	req, resp := zimbraMail.NewSearchRequest(strings.Join(types, ","), offset, limit, query)
+
+	for _, option := range options {
+		if option != nil {
+			option(req)
+		}
+	}
 
 	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
 		return nil, err
