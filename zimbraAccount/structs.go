@@ -69,14 +69,14 @@ type CreateIdentityRequestContent struct {
 
 type ZimbraIdentity struct {
 	ID        string                  `json:"id,omitempty"`
-	Name      string                  `json:"name"`
+	Name      string                  `json:"name,omitempty"`
 	Attributs []zimbraCommon.NameNode `json:"a,omitempty"`
 	Attrs     map[string]any          `json:"_attrs,omitempty"`
 }
 
 type CreateIdentityResponse struct {
 	Content struct {
-		Identity ZimbraIdentity `json:"identity"`
+		Identity []ZimbraIdentity `json:"identity"`
 	} `json:"CreateIdentityResponse"`
 }
 
@@ -106,7 +106,7 @@ type CreateSignatureRequestContent struct {
 
 type ZimbraSignature struct {
 	ID      string                   `json:"id,omitempty"`
-	Name    string                   `json:"name"`
+	Name    string                   `json:"name,omitempty"`
 	Content []ZimbraSignatureContent `json:"content,omitempty"`
 }
 
@@ -117,7 +117,7 @@ type ZimbraSignatureContent struct {
 
 type CreateSignatureResponse struct {
 	Content struct {
-		Signature ZimbraSignature `json:"signature"`
+		Signature []ZimbraSignature `json:"signature"`
 	} `json:"CreateSignatureResponse"`
 }
 
@@ -167,8 +167,11 @@ type ModifyPrefsRequest struct {
 }
 
 type ModifyPrefsRequestContent struct {
-	Urn   string                  `json:"_jsns"`
-	Prefs []zimbraCommon.AttrNode `json:"pref"`
+	Urn string `json:"_jsns"`
+	// Prefs maps a preference name to a string or a []string. A name
+	// prefixed with "+" adds a value to a multi-valued preference, and "-"
+	// removes one.
+	Prefs map[string]interface{} `json:"_attrs"`
 }
 
 type ModifyPrefsResponse struct {
@@ -180,13 +183,13 @@ type GrantRightsRequest struct {
 }
 
 type GrantRightsRequestContent struct {
-	Urn    string                   `json:"_jsns"`
-	Rights []zimbraCommon.GrantNode `json:"ace"`
+	Urn    string    `json:"_jsns"`
+	Rights []AceNode `json:"ace"`
 }
 
 type GrantRightsResponse struct {
 	Content struct {
-		Rights []zimbraCommon.GrantNode `json:"ace"`
+		Rights []AceNode `json:"ace"`
 	} `json:"GrantRightsResponse"`
 }
 
@@ -195,12 +198,14 @@ type RevokeRightsRequest struct {
 }
 
 type RevokeRightsContent struct {
-	Urn    string                   `json:"_jsns"`
-	Rights []zimbraCommon.GrantNode `json:"ace"`
+	Urn    string    `json:"_jsns"`
+	Rights []AceNode `json:"ace"`
 }
 
 type RevokeRightsResponse struct {
-	Content struct{} `json:"RevokeRightsResponse"`
+	Content struct {
+		Rights []AceNode `json:"ace"`
+	} `json:"RevokeRightsResponse"`
 }
 
 type ChangePasswordRequest struct {
@@ -251,4 +256,20 @@ type GetIdentitiesResponse struct {
 	Content struct {
 		Identities []ZimbraIdentity `json:"identity"`
 	} `json:"GetIdentitiesResponse"`
+}
+
+// AceNode is an access control entry on an account (GrantRights,
+// RevokeRights, GetRights). It differs from the folder grant
+// (zimbraCommon.GrantNode): the permission is a named right.
+type AceNode struct {
+	// Right is the granted right, e.g. "sendAs", "sendOnBehalfOf",
+	// "viewFreeBusy", "invite".
+	Right       string         `json:"right"`
+	GranteeType AceGranteeType `json:"gt"`
+	ZID         string         `json:"zid,omitempty"`
+	// GranteeName is the grantee email or domain; it can be used instead of ZID.
+	GranteeName string              `json:"d,omitempty"`
+	AccessKey   string              `json:"key,omitempty"`
+	Password    string              `json:"pw,omitempty"`
+	Deny        *zimbraCommon.ZBool `json:"deny,omitempty"`
 }

@@ -338,3 +338,204 @@ func TestSearchRequest(t *testing.T) {
 
 	t.Logf("%d messages", len(resp.Content.Messages))
 }
+
+const testPrefix = "unittest."
+
+func TestIdentityLifecycle(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	name := testPrefix + randString(6)
+
+	created, err := zcs.CreateIdentityRequest(name, map[string]any{"zimbraPrefFromDisplay": "Unit Test"})
+	if err != nil {
+		t.Fatalf("CreateIdentityRequest: %v", err)
+	}
+
+	if len(created.Content.Identity) != 1 || created.Content.Identity[0].ID == "" {
+		t.Fatalf("unexpected CreateIdentityResponse: %+v", created.Content)
+	}
+
+	id := created.Content.Identity[0].ID
+	deleted := false
+
+	t.Cleanup(func() {
+		if deleted {
+			return
+		}
+
+		if err := zcs.DeleteIdentityRequest(id); err != nil {
+			t.Errorf("cleanup identity: %v", err)
+		}
+	})
+
+	if err := zcs.ModifyIdentityRequest(id, map[string]any{"zimbraPrefFromDisplay": "Unit Test 2"}); err != nil {
+		t.Fatalf("ModifyIdentityRequest: %v", err)
+	}
+
+	list, err := zcs.GetIdentitiesRequest()
+	if err != nil {
+		t.Fatalf("GetIdentitiesRequest: %v", err)
+	}
+
+	found := false
+
+	for _, identity := range list.Content.Identities {
+		if identity.ID == id {
+			found = true
+
+			if got := identity.Attrs["zimbraPrefFromDisplay"]; got != "Unit Test 2" {
+				t.Errorf("zimbraPrefFromDisplay = %v, want %q", got, "Unit Test 2")
+			}
+		}
+	}
+
+	if !found {
+		t.Fatalf("identity %s not found", id)
+	}
+
+	if err := zcs.DeleteIdentityRequest(id); err != nil {
+		t.Fatalf("DeleteIdentityRequest: %v", err)
+	}
+
+	deleted = true
+}
+
+func TestSignatureLifecycle(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	name := testPrefix + randString(6)
+
+	created, err := zcs.CreateSignatureRequest(name, zimbraAccount.SignatureContentText, "Unit Test")
+	if err != nil {
+		t.Fatalf("CreateSignatureRequest: %v", err)
+	}
+
+	if len(created.Content.Signature) != 1 || created.Content.Signature[0].ID == "" {
+		t.Fatalf("unexpected CreateSignatureResponse: %+v", created.Content)
+	}
+
+	id := created.Content.Signature[0].ID
+	deleted := false
+
+	t.Cleanup(func() {
+		if deleted {
+			return
+		}
+
+		if err := zcs.DeleteSignatureRequest(id); err != nil {
+			t.Errorf("cleanup signature: %v", err)
+		}
+	})
+
+	renamed := name + ".renamed"
+	content := zimbraAccount.ZimbraSignatureContent{ContentType: zimbraAccount.SignatureContentHTML, Value: "<b>Unit Test</b>"}
+
+	if err := zcs.ModifySignatureRequest(id, renamed, content); err != nil {
+		t.Fatalf("ModifySignatureRequest: %v", err)
+	}
+
+	list, err := zcs.GetSignaturesRequest()
+	if err != nil {
+		t.Fatalf("GetSignaturesRequest: %v", err)
+	}
+
+	found := false
+
+	for _, signature := range list.Content.Signatures {
+		if signature.ID == id {
+			found = true
+
+			if signature.Name != renamed {
+				t.Errorf("name = %q, want %q", signature.Name, renamed)
+			}
+		}
+	}
+
+	if !found {
+		t.Fatalf("signature %s not found", id)
+	}
+
+	if err := zcs.DeleteSignatureRequest(id); err != nil {
+		t.Fatalf("DeleteSignatureRequest: %v", err)
+	}
+
+	deleted = true
+}
+
+func TestTagAndMessageActions(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	tagName := testPrefix + randString(6)
+
+	tagResp, err := zcs.CreateTagRequest(tagName, func(req *zimbraMail.CreateTagRequest) {
+		req.Content.Tag.Color = 3
+	})
+	if err != nil {
+		t.Fatalf("CreateTagRequest: %v", err)
+	}
+
+	if len(tagResp.Content.Tag) != 1 || tagResp.Content.Tag[0].ID == "" {
+		t.Fatalf("unexpected CreateTagResponse: %+v", tagResp.Content)
+	}
+
+	tag := tagResp.Content.Tag[0]
+
+	t.Cleanup(func() {
+		if _, err := zcs.ItemActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, tag.ID)); err != nil {
+			t.Errorf("cleanup tag: %v", err)
+		}
+	})
+
+	if tag.Name != tagName || tag.Color != 3 {
+		t.Errorf("unexpected tag: %+v", tag)
+	}
+
+	subject := testPrefix + randString(6)
+	eml := "From: unittest@example.com\r\nTo: unittest@example.com\r\nSubject: " + subject + "\r\n\r\nUnit test body\r\n"
+
+	msgResp, err := zcs.AddMsgRequest(inboxFolderId, eml, func(req *zimbraMail.AddMsgRequest) {
+		req.Content.Message.Flags = "u"
+	})
+	if err != nil {
+		t.Fatalf("AddMsgRequest: %v", err)
+	}
+
+	if len(msgResp.Content.Message) != 1 || msgResp.Content.Message[0].ID == "" {
+		t.Fatalf("unexpected AddMsgResponse: %+v", msgResp.Content)
+	}
+
+	msgID := msgResp.Content.Message[0].ID
+
+	t.Cleanup(func() {
+		if _, err := zcs.ItemActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, msgID)); err != nil {
+			t.Errorf("cleanup message: %v", err)
+		}
+	})
+
+	actions := []zimbraMail.ActionSelector{
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationRead, msgID),
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationFlag, msgID),
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationTag, msgID).WithTagNames(tagName),
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationRead.Not(), msgID),
+	}
+
+	for _, action := range actions {
+		resp, err := zcs.ItemActionRequest(action)
+		if err != nil {
+			t.Fatalf("ItemActionRequest %s: %v", action.Op, err)
+		}
+
+		if resp.Content.Action.IDs != msgID {
+			t.Errorf("ItemActionRequest %s applied to %q, want %q", action.Op, resp.Content.Action.IDs, msgID)
+		}
+	}
+
+	search, err := zcs.SearchRequest([]string{"message"}, 0, 10, "tag:"+tagName)
+	if err != nil {
+		t.Fatalf("SearchRequest: %v", err)
+	}
+
+	if len(search.Content.Messages) != 1 || search.Content.Messages[0].ID != msgID {
+		t.Errorf("expected message %s tagged %q, got %+v", msgID, tagName, search.Content.Messages)
+	}
+}

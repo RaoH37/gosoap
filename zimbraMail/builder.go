@@ -42,12 +42,12 @@ func NewCreateFolderRequest(
 	}, CreateFolderResponse{}
 }
 
-func NewNoOpRequest() (*NoOpRequest, GetFolderResponse) {
+func NewNoOpRequest() (*NoOpRequest, NoOpResponse) {
 	return &NoOpRequest{
 		Content: zimbraCommon.UrnRequestContent{
 			Urn: Urn,
 		},
-	}, GetFolderResponse{}
+	}, NoOpResponse{}
 }
 
 func NewFolderActionRequest(
@@ -64,12 +64,13 @@ func NewFolderActionRequest(
 	flags zimbraCommon.StringList,
 	color int8,
 	rgb string,
-	tags zimbraCommon.StringList) (*ItemActionRequest, FolderActionResponse) {
+	tags zimbraCommon.StringList) (*FolderActionRequest, FolderActionResponse) {
 	zrecursive := zimbraCommon.ZBool(recursive)
 	zexcludeFreeBusy := zimbraCommon.ZBool(excludeFreeBusy)
 
-	return &ItemActionRequest{
-		Content: ItemActionRequestContent{
+	return &FolderActionRequest{
+		Content: FolderActionRequestContent{
+			Urn: Urn,
 			Action: ActioNode{
 				Recursive:       &zrecursive,
 				Url:             url,
@@ -102,4 +103,53 @@ func NewSearchRequest(types string, offset int, limit int, query string) (*Searc
 	return &SearchRequest{
 		Content: content,
 	}, SearchResponse{}
+}
+
+// NewAddMsgRequest adds the raw RFC 822 message content to the folder
+// folderID. Flags, tags and date can be set on the returned request.
+func NewAddMsgRequest(folderID string, content string) (*AddMsgRequest, AddMsgResponse) {
+	return &AddMsgRequest{
+		Content: AddMsgRequestContent{
+			Urn: Urn,
+			Message: MessageNode{
+				ParentID: folderID,
+				Content:  zimbraCommon.ContentString{Content: content},
+			},
+		},
+	}, AddMsgResponse{}
+}
+
+// NewCreateMountpointRequest creates, in the folder parentID, a mountpoint
+// named name to the folder remoteID of the account ownerZID.
+func NewCreateMountpointRequest(name string, parentID string, view FolderView, ownerZID string, remoteID string) (*CreateMountpointRequest, CreateMountpointResponse) {
+	return &CreateMountpointRequest{
+		Content: CreateMountpointRequestContent{
+			Urn: Urn,
+			Link: MountpointNode{
+				Name:     name,
+				ParentID: parentID,
+				View:     view,
+				OwnerZID: ownerZID,
+				RemoteID: remoteID,
+			},
+		},
+	}, CreateMountpointResponse{}
+}
+
+// NewCreateTagRequest creates a tag. Color and RGB can be set on the
+// returned request.
+func NewCreateTagRequest(name string) (*CreateTagRequest, CreateTagResponse) {
+	return &CreateTagRequest{
+		Content: CreateTagRequestContent{
+			Urn: Urn,
+			Tag: TagNode{Name: name},
+		},
+	}, CreateTagResponse{}
+}
+
+// NewItemActionRequest applies action to items of any type.
+func NewItemActionRequest(action ActionSelector) (*ItemActionRequest, ItemActionResponse) {
+	return &ItemActionRequest{
+		Content: ItemActionRequestContent{Urn: Urn, Action: action},
+	}, ItemActionResponse{}
 }

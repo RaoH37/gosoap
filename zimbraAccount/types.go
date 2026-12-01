@@ -35,3 +35,25 @@ func (l InfoSectionList) String() string {
 func (l InfoSectionList) MarshalJSON() ([]byte, error) {
 	return json.Marshal(l.String())
 }
+
+// AceGranteeType is the type of grantee of an account ACE.
+type AceGranteeType string
+
+const (
+	AceGranteeUser           AceGranteeType = "usr"
+	AceGranteeGroup          AceGranteeType = "grp"
+	AceGranteeExternalGroup  AceGranteeType = "egp"
+	AceGranteeAuthUsers      AceGranteeType = "all"
+	AceGranteeDomain         AceGranteeType = "dom"
+	AceGranteeExternalDomain AceGranteeType = "edom"
+	AceGranteeGuest          AceGranteeType = "gst"
+	AceGranteeKey            AceGranteeType = "key"
+	AceGranteePublic         AceGranteeType = "pub"
+	AceGranteeEmail          AceGranteeType = "email"
+)
+
+// MIME types of a signature content (ZimbraSignatureContent.ContentType).
+const (
+	SignatureContentText = "text/plain"
+	SignatureContentHTML = "text/html"
+)
