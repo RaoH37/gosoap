@@ -1,6 +1,7 @@
 package zmailbox
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/RaoH37/gosoap/zimbraAccount"
@@ -8,9 +9,19 @@ import (
 	"github.com/RaoH37/gosoap/zimbraMail"
 )
 
+// ErrNoCredentials is returned by AuthRequest when the client has neither a
+// password nor a preauth key.
+var ErrNoCredentials = errors.New("zmailbox: no password nor preauth key configured")
+
+// AuthRequest authenticates with the password when one is set, otherwise
+// with the domain preauth key.
 func (s *ZMailbox) AuthRequest() (*zimbraAccount.AuthResponse, error) {
 	if s.password != "" {
 		return s.AuthRequestByPassword()
+	}
+
+	if s.domainKey == "" {
+		return nil, ErrNoCredentials
 	}
 
 	return s.AuthRequestByPreauth(0)

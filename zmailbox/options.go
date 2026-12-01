@@ -1,0 +1,109 @@
+package zmailbox
+
+import "time"
+
+// ZMailboxOption configures a ZMailbox created with New.
+type ZMailboxOption func(client *ZMailbox)
+
+// New returns a client for the Zimbra user SOAP API.
+//
+// url may omit the scheme (https is assumed) and the path (/service/soap is
+// assumed). Credentials are given with options: either WithToken (for
+// example a token obtained by an admin DelegateAuthRequest), or an account
+// (WithAccountByName / WithAccountById) together with WithPassword or
+// WithPreauthKey, followed by a call to AuthRequest.
+func New(url string, opts ...ZMailboxOption) *ZMailbox {
+	client := &ZMailbox{
+		url:                  buildUrl(url),
+		RetryWaitingDuration: 5 * time.Second,
+		UserAgent:            "gosoap",
+		Timeout:              30 * time.Second,
+	}
+
+	for _, applyOpt := range opts {
+		applyOpt(client)
+	}
+
+	client.BuildConnector()
+
+	if client.initialToken != "" {
+		client.SetToken(client.initialToken)
+		client.initialToken = ""
+	}
+
+	return client
+}
+
+// WithInsecureMode disables TLS certificate verification. Use it only for
+// test servers with self-signed certificates.
+func WithInsecureMode() ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.insecure = true
+	}
+}
+
+// WithDebugMode prints SOAP requests and responses on stdout.
+func WithDebugMode() ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.Debug = true
+	}
+}
+
+// WithRetryWaitingDuration sets the waiting duration between retries.
+func WithRetryWaitingDuration(duration time.Duration) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.RetryWaitingDuration = duration
+	}
+}
+
+// WithUserAgent sets the user agent sent in HTTP and SOAP headers.
+func WithUserAgent(userAgent string) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.UserAgent = userAgent
+	}
+}
+
+// WithTimeout sets the timeout of each SOAP call. Zero means no timeout.
+func WithTimeout(timeout time.Duration) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.Timeout = timeout
+	}
+}
+
+// WithAccountByName identifies the account by its email address. It is used
+// by AuthRequest and ChangePasswordRequest.
+func WithAccountByName(name string) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.name = name
+	}
+}
+
+// WithAccountById identifies the account by its zimbraId. It takes
+// precedence over WithAccountByName.
+func WithAccountById(id string) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.id = id
+	}
+}
+
+// WithPassword makes AuthRequest authenticate with a password.
+func WithPassword(password string) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.password = password
+	}
+}
+
+// WithPreauthKey makes AuthRequest authenticate with the domain preauth key
+// (zimbraPreAuthKey) when no password is set.
+func WithPreauthKey(domainKey string) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.domainKey = domainKey
+	}
+}
+
+// WithToken sets an authentication token, so that no AuthRequest is needed.
+func WithToken(rawToken string) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.initialToken = rawToken
+	}
+}
