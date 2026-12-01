@@ -499,3 +499,20 @@ func (s *ZMailbox) ModifyContactRequest(id string, attrs zimbraCommon.AttrsNode,
 
 	return &resp, nil
 }
+
+// ImportAppointmentsRequest imports the iCalendar data ics into the calendar
+// folderID (zimbraMail.CalendarFolderID for the default calendar). options,
+// when not nil, can import from an upload or a message part instead.
+func (s *ZMailbox) ImportAppointmentsRequest(folderID string, ics string, options func(*zimbraMail.ImportAppointmentsRequest)) (*zimbraMail.ImportAppointmentsResponse, error) {
+	req, resp := zimbraMail.NewImportAppointmentsRequest(folderID, ics)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}

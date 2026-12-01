@@ -255,3 +255,16 @@ func NewModifyContactRequest(id string, attrs zimbraCommon.AttrsNode) (*ModifyCo
 		},
 	}, ModifyContactResponse{}
 }
+
+// NewImportAppointmentsRequest imports the iCalendar data ics into the
+// calendar folderID (CalendarFolderID for the default calendar).
+func NewImportAppointmentsRequest(folderID string, ics string) (*ImportAppointmentsRequest, ImportAppointmentsResponse) {
+	return &ImportAppointmentsRequest{
+		Content: ImportAppointmentsRequestContent{
+			Urn:         Urn,
+			FolderID:    folderID,
+			ContentType: ContentTypeCalendar,
+			Content:     ImportContent{Value: ics},
+		},
+	}, ImportAppointmentsResponse{}
+}

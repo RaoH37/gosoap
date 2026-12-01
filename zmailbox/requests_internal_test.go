@@ -748,3 +748,52 @@ func TestModifyContactRequestReplace(t *testing.T) {
 	srv.LastCall(t).AssertBody(t,
 		`{"_jsns":"urn:zimbraMail","replace":1,"cn":{"id":"800","a":[{"n":"company","_content":"ACME"}]}}`)
 }
+
+const testICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:unit-1\r\n" +
+	"DTSTART:20270101T100000Z\r\nDTEND:20270101T110000Z\r\nSUMMARY:Unit\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+
+func TestImportAppointmentsRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ImportAppointmentsRequest", `{"appt":[{"ids":"900","n":1}]}`)
+
+	resp, err := zm.ImportAppointmentsRequest(zimbraMail.CalendarFolderID, testICS, nil)
+	if err != nil {
+		t.Fatalf("ImportAppointmentsRequest: %v", err)
+	}
+
+	var body struct {
+		FolderID    string `json:"l"`
+		ContentType string `json:"ct"`
+		Content     struct {
+			Value string `json:"_content"`
+		} `json:"content"`
+	}
+	srv.LastCall(t).Decode(t, &body)
+
+	if body.FolderID != "10" || body.ContentType != "text/calendar" || body.Content.Value != testICS {
+		t.Errorf("unexpected request: %+v", body)
+	}
+
+	if resp.Content.Result.IDs != "900" || resp.Content.Result.Count != 1 {
+		t.Errorf("unexpected response: %+v", resp.Content.Result)
+	}
+}
+
+func TestImportAppointmentsRequestFromUpload(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ImportAppointmentsRequest", `{"appt":{"ids":"900,901","n":2}}`)
+
+	resp, err := zm.ImportAppointmentsRequest("10", "", func(req *zimbraMail.ImportAppointmentsRequest) {
+		req.Content.Content = zimbraMail.ImportContent{UploadID: "upload-1"}
+	})
+	if err != nil {
+		t.Fatalf("ImportAppointmentsRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t,
+		`{"_jsns":"urn:zimbraMail","l":"10","ct":"text/calendar","content":{"aid":"upload-1"}}`)
+
+	if resp.Content.Result.Count != 2 {
+		t.Errorf("unexpected response: %+v", resp.Content.Result)
+	}
+}

@@ -673,3 +673,49 @@ type ModifyContactResponse struct {
 		Contacts []ContactInfo `json:"cn"`
 	} `json:"ModifyContactResponse"`
 }
+
+type ImportAppointmentsRequest struct {
+	Content ImportAppointmentsRequestContent `json:"ImportAppointmentsRequest"`
+}
+
+type ImportAppointmentsRequestContent struct {
+	Urn string `json:"_jsns"`
+	// FolderID is the calendar the appointments are imported into.
+	FolderID string `json:"l"`
+	// ContentType is ContentTypeCalendar (the "ics" alias is also accepted).
+	ContentType string `json:"ct"`
+	// Content is the iCalendar data, given inline, as an upload or as a part
+	// of an existing message.
+	Content ImportContent `json:"content"`
+}
+
+// ImportContent is the data imported by ImportAppointmentsRequest. Exactly
+// one of Value, UploadID or MessageID/Part must be set.
+type ImportContent struct {
+	Value     string `json:"_content,omitempty"`
+	UploadID  string `json:"aid,omitempty"`
+	MessageID string `json:"mid,omitempty"`
+	Part      string `json:"part,omitempty"`
+}
+
+type ImportAppointmentsResponse struct {
+	Content struct {
+		Result ImportResult `json:"appt"`
+	} `json:"ImportAppointmentsResponse"`
+}
+
+// ImportResult summarizes an import.
+type ImportResult struct {
+	// IDs holds the comma-separated ids of the imported items.
+	IDs string `json:"ids"`
+	// Count is the number of imported items.
+	Count int `json:"n"`
+}
+
+// UnmarshalJSON accepts the result either as an object or as a
+// single-element array.
+func (r *ImportResult) UnmarshalJSON(data []byte) error {
+	type plain ImportResult
+
+	return unmarshalOneOrFirst(data, (*plain)(r))
+}
