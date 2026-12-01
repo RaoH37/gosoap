@@ -1,7 +1,3 @@
-module github.com/RaoH37/gosoap
+module github.com/RaoH37/gosoap/v2
 
-go 1.20
-
-require github.com/pkg/errors v0.9.1
-
-require golang.org/x/text v0.14.0 // indirect
+go 1.24
