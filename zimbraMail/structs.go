@@ -577,3 +577,99 @@ type SendMsgResponse struct {
 		} `json:"m"`
 	} `json:"SendMsgResponse"`
 }
+
+// ContactSpec describes a contact to create or modify ("cn" element).
+type ContactSpec struct {
+	// ID is the contact to modify (ModifyContactRequest).
+	ID string `json:"id,omitempty"`
+	// FolderID is the folder the contact is created in (CreateContactRequest).
+	FolderID string `json:"l,omitempty"`
+	TagNames string `json:"tn,omitempty"`
+	// Attrs holds the contact fields (firstName, email, company...). A
+	// multi-valued field is repeated.
+	Attrs   zimbraCommon.AttrsNode `json:"a,omitempty"`
+	Members []ContactGroupMember   `json:"m,omitempty"`
+}
+
+// ContactGroupMember is a member of a contact group.
+type ContactGroupMember struct {
+	// Type is ContactMemberContact, ContactMemberGAL or ContactMemberInline.
+	Type  string `json:"type"`
+	Value string `json:"value"`
+	// Op is used by ModifyContactRequest: ContactMemberAdd,
+	// ContactMemberRemove or ContactMemberReset.
+	Op string `json:"op,omitempty"`
+}
+
+// ContactInfo is a contact returned by the server.
+type ContactInfo struct {
+	// ID is the contact id, or "<accountId>:<id>" for a shared contact.
+	ID       string `json:"id"`
+	FolderID string `json:"l"`
+	Flags    string `json:"f"`
+	TagNames string `json:"tn"`
+	// FileAsStr is the display name computed from the fileAs field.
+	FileAsStr string `json:"fileAsStr"`
+	// Date is the modification date in milliseconds since the epoch.
+	Date int64 `json:"d"`
+	// Attrs maps a field name to a string, or to a []any of strings for a
+	// multi-valued field. Use Values to read them uniformly.
+	Attrs   map[string]any       `json:"_attrs"`
+	Members []ContactGroupMember `json:"m"`
+}
+
+type GetContactsRequest struct {
+	Content GetContactsRequestContent `json:"GetContactsRequest"`
+}
+
+type GetContactsRequestContent struct {
+	Urn string `json:"_jsns"`
+	// FolderID restricts the response to a folder; empty returns all.
+	FolderID string `json:"l,omitempty"`
+	// Contacts restricts the response to these contact ids.
+	Contacts []MessageRef `json:"cn,omitempty"`
+	// Attrs restricts the returned fields.
+	Attrs  []AttributeName `json:"a,omitempty"`
+	SortBy string          `json:"sortBy,omitempty"`
+	// DerefGroupMember returns the details of the group members.
+	DerefGroupMember *zimbraCommon.ZBool `json:"derefGroupMember,omitempty"`
+}
+
+type GetContactsResponse struct {
+	Content struct {
+		Contacts []ContactInfo `json:"cn"`
+	} `json:"GetContactsResponse"`
+}
+
+type CreateContactRequest struct {
+	Content CreateContactRequestContent `json:"CreateContactRequest"`
+}
+
+type CreateContactRequestContent struct {
+	Urn     string      `json:"_jsns"`
+	Contact ContactSpec `json:"cn"`
+}
+
+type CreateContactResponse struct {
+	Content struct {
+		Contacts []ContactInfo `json:"cn"`
+	} `json:"CreateContactResponse"`
+}
+
+type ModifyContactRequest struct {
+	Content ModifyContactRequestContent `json:"ModifyContactRequest"`
+}
+
+type ModifyContactRequestContent struct {
+	Urn string `json:"_jsns"`
+	// Replace replaces all the fields with Attrs; otherwise only the given
+	// fields are changed (an empty value removes a field).
+	Replace *zimbraCommon.ZBool `json:"replace,omitempty"`
+	Contact ContactSpec         `json:"cn"`
+}
+
+type ModifyContactResponse struct {
+	Content struct {
+		Contacts []ContactInfo `json:"cn"`
+	} `json:"ModifyContactResponse"`
+}

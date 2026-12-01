@@ -320,21 +320,7 @@ type GetPrefsResponseContent struct {
 // Values returns the values of the preference name: none when it is not
 // set, one for a single-valued preference.
 func (c GetPrefsResponseContent) Values(name string) []string {
-	switch v := c.Prefs[name].(type) {
-	case string:
-		return []string{v}
-	case []any:
-		values := make([]string, 0, len(v))
-		for _, item := range v {
-			if s, ok := item.(string); ok {
-				values = append(values, s)
-			}
-		}
-
-		return values
-	}
-
-	return nil
+	return zimbraCommon.AttrValues(c.Prefs, name)
 }
 
 type GetRightsRequest struct {

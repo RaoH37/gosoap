@@ -58,3 +58,26 @@ func TestZBoolUnmarshal(t *testing.T) {
 		}
 	}
 }
+
+func TestAttrValues(t *testing.T) {
+	var attrs map[string]any
+	if err := json.Unmarshal([]byte(`{"single":"a","multi":["b","c"],"num":1}`), &attrs); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := zimbraCommon.AttrValues(attrs, "single"); len(got) != 1 || got[0] != "a" {
+		t.Errorf("single = %v", got)
+	}
+
+	if got := zimbraCommon.AttrValues(attrs, "multi"); len(got) != 2 || got[1] != "c" {
+		t.Errorf("multi = %v", got)
+	}
+
+	if got := zimbraCommon.AttrValues(attrs, "num"); got != nil {
+		t.Errorf("num = %v, want nil", got)
+	}
+
+	if got := zimbraCommon.AttrValues(nil, "missing"); got != nil {
+		t.Errorf("missing = %v, want nil", got)
+	}
+}

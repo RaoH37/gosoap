@@ -111,3 +111,26 @@ const (
 	ContentTypeAlternative = "multipart/alternative"
 	ContentTypeMixed       = "multipart/mixed"
 )
+
+// ContactsFolderID is the id of the default Contacts folder.
+const ContactsFolderID = "7"
+
+// Types of contact group members (ContactGroupMember.Type).
+const (
+	// ContactMemberContact is a contact of a mailbox: its value is the
+	// contact id, or "<accountId>:<id>" for a shared contact.
+	ContactMemberContact = "C"
+	// ContactMemberGAL is a GAL entry: its value is the LDAP DN.
+	ContactMemberGAL = "G"
+	// ContactMemberInline is a free email address.
+	ContactMemberInline = "I"
+)
+
+// Operations on contact group members in ModifyContactRequest
+// (ContactGroupMember.Op).
+const (
+	ContactMemberAdd    = "+"
+	ContactMemberRemove = "-"
+	// ContactMemberReset removes all the members before the others are applied.
+	ContactMemberReset = "reset"
+)

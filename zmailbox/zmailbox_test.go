@@ -932,3 +932,84 @@ func TestSendMsgToSelf(t *testing.T) {
 		t.Errorf("cleanup messages: %v", err)
 	}
 }
+
+func TestContactLifecycle(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	name := testPrefix + randString(6)
+	email := name + "@example.com"
+
+	deleteItem := func(id string) {
+		if _, err := zcs.ItemActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, id)); err != nil {
+			t.Errorf("cleanup %s: %v", id, err)
+		}
+	}
+
+	created, err := zcs.CreateContactRequest(zimbraMail.ContactsFolderID, zimbraCommon.AttrsNode{
+		{Name: "firstName", Value: name},
+		{Name: "email", Value: email},
+	}, nil)
+	if err != nil {
+		t.Fatalf("CreateContactRequest: %v", err)
+	}
+
+	if len(created.Content.Contacts) != 1 || created.Content.Contacts[0].ID == "" {
+		t.Fatalf("unexpected CreateContactResponse: %+v", created.Content)
+	}
+
+	contactID := created.Content.Contacts[0].ID
+	t.Cleanup(func() { deleteItem(contactID) })
+
+	if _, err := zcs.ModifyContactRequest(contactID, zimbraCommon.AttrsNode{{Name: "company", Value: "ACME"}}, nil); err != nil {
+		t.Fatalf("ModifyContactRequest: %v", err)
+	}
+
+	group, err := zcs.CreateContactGroupRequest(zimbraMail.ContactsFolderID, name+".group",
+		zimbraMail.ContactGroupMember{Type: zimbraMail.ContactMemberContact, Value: contactID},
+		zimbraMail.ContactGroupMember{Type: zimbraMail.ContactMemberInline, Value: "other@example.com"})
+	if err != nil {
+		t.Fatalf("CreateContactGroupRequest: %v", err)
+	}
+
+	if len(group.Content.Contacts) != 1 || group.Content.Contacts[0].ID == "" {
+		t.Fatalf("unexpected CreateContactResponse: %+v", group.Content)
+	}
+
+	groupID := group.Content.Contacts[0].ID
+	t.Cleanup(func() { deleteItem(groupID) })
+
+	_, err = zcs.ModifyContactRequest(groupID, nil, func(req *zimbraMail.ModifyContactRequest) {
+		req.Content.Contact.Members = []zimbraMail.ContactGroupMember{
+			{Type: zimbraMail.ContactMemberInline, Value: "other@example.com", Op: zimbraMail.ContactMemberRemove},
+		}
+	})
+	if err != nil {
+		t.Fatalf("ModifyContactRequest (group): %v", err)
+	}
+
+	resp, err := zcs.GetContactsRequest("", func(req *zimbraMail.GetContactsRequest) {
+		req.Content.Contacts = []zimbraMail.MessageRef{{ID: contactID}, {ID: groupID}}
+	})
+	if err != nil {
+		t.Fatalf("GetContactsRequest: %v", err)
+	}
+
+	if len(resp.Content.Contacts) != 2 {
+		t.Fatalf("expected 2 contacts, got %+v", resp.Content.Contacts)
+	}
+
+	for _, c := range resp.Content.Contacts {
+		switch c.ID {
+		case contactID:
+			if c.Value("email") != email || c.Value("company") != "ACME" {
+				t.Errorf("unexpected contact: %+v", c)
+			}
+		case groupID:
+			if !c.IsGroup() || len(c.Members) != 1 || c.Members[0].Type != zimbraMail.ContactMemberContact {
+				t.Errorf("unexpected group: %+v", c)
+			}
+		default:
+			t.Errorf("unexpected contact id %s", c.ID)
+		}
+	}
+}
