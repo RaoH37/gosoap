@@ -268,3 +268,24 @@ func NewImportAppointmentsRequest(folderID string, ics string) (*ImportAppointme
 		},
 	}, ImportAppointmentsResponse{}
 }
+
+func NewGetDataSourcesRequest() (*GetDataSourcesRequest, GetDataSourcesResponse) {
+	return &GetDataSourcesRequest{
+		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
+	}, GetDataSourcesResponse{}
+}
+
+// NewModifyDataSourceRequest changes the given attributes of the data source
+// id of type dsType.
+func NewModifyDataSourceRequest(dsType DataSourceType, id string, attrs map[string]any) (*ModifyDataSourceRequest, ModifyDataSourceResponse) {
+	return &ModifyDataSourceRequest{
+		Content: ModifyDataSourceRequestContent{Urn: Urn, Type: dsType, ID: id, Attrs: attrs},
+	}, ModifyDataSourceResponse{}
+}
+
+// NewDeleteDataSourceRequest deletes the given data sources.
+func NewDeleteDataSourceRequest(sources ...DataSourceRef) (*DeleteDataSourceRequest, DeleteDataSourceResponse) {
+	return &DeleteDataSourceRequest{
+		Content: DeleteDataSourceRequestContent{Urn: Urn, Sources: sources},
+	}, DeleteDataSourceResponse{}
+}

@@ -797,3 +797,53 @@ func TestImportAppointmentsRequestFromUpload(t *testing.T) {
 		t.Errorf("unexpected response: %+v", resp.Content.Result)
 	}
 }
+
+func TestGetDataSourcesRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetDataSourcesRequest", `{"imap":[{"id":"ds-1","name":"Work"}]}`)
+
+	resp, err := zm.GetDataSourcesRequest()
+	if err != nil {
+		t.Fatalf("GetDataSourcesRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail"}`)
+
+	if all := resp.Content.All(); len(all) != 1 || all[0].Name != "Work" {
+		t.Errorf("unexpected response: %+v", all)
+	}
+}
+
+func TestModifyDataSourceRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ModifyDataSourceRequest", `{}`)
+
+	if err := zm.ModifyDataSourceRequest(zimbraMail.DataSourcePOP3, "ds-2", map[string]any{"leaveOnServer": true}); err != nil {
+		t.Fatalf("ModifyDataSourceRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","pop3":{"id":"ds-2","leaveOnServer":true}}`)
+}
+
+func TestDeleteDataSourceRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("DeleteDataSourceRequest", `{}`)
+
+	if err := zm.DeleteDataSourceRequest(zimbraMail.DataSourceRef{Type: zimbraMail.DataSourceIMAP, ID: "ds-1"}); err != nil {
+		t.Fatalf("DeleteDataSourceRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","imap":[{"id":"ds-1"}]}`)
+}
+
+func TestDeleteDataSourceRequestEmptyIsNotSent(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+
+	if err := zm.DeleteDataSourceRequest(); err == nil {
+		t.Fatal("DeleteDataSourceRequest without data source should fail")
+	}
+
+	if calls := srv.Calls(); len(calls) != 0 {
+		t.Errorf("no request should be sent, got %d", len(calls))
+	}
+}

@@ -516,3 +516,30 @@ func (s *ZMailbox) ImportAppointmentsRequest(folderID string, ics string, option
 
 	return &resp, nil
 }
+
+// GetDataSourcesRequest returns the external data sources of the account.
+// Use resp.Content.All() to list them regardless of their type.
+func (s *ZMailbox) GetDataSourcesRequest() (*zimbraMail.GetDataSourcesResponse, error) {
+	req, resp := zimbraMail.NewGetDataSourcesRequest()
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifyDataSourceRequest changes the given attributes of the data source id
+// of type dsType.
+func (s *ZMailbox) ModifyDataSourceRequest(dsType zimbraMail.DataSourceType, id string, attrs map[string]any) error {
+	req, resp := zimbraMail.NewModifyDataSourceRequest(dsType, id, attrs)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// DeleteDataSourceRequest deletes the given data sources.
+func (s *ZMailbox) DeleteDataSourceRequest(sources ...zimbraMail.DataSourceRef) error {
+	req, resp := zimbraMail.NewDeleteDataSourceRequest(sources...)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}

@@ -138,3 +138,18 @@ const (
 
 // CalendarFolderID is the id of the default Calendar folder.
 const CalendarFolderID = "10"
+
+// DataSourceType is the type of an external data source, which is also the
+// name of its JSON element.
+type DataSourceType string
+
+const (
+	DataSourceIMAP    DataSourceType = "imap"
+	DataSourcePOP3    DataSourceType = "pop3"
+	DataSourceCalDAV  DataSourceType = "caldav"
+	DataSourceYAB     DataSourceType = "yab"
+	DataSourceRSS     DataSourceType = "rss"
+	DataSourceGAL     DataSourceType = "gal"
+	DataSourceCal     DataSourceType = "cal"
+	DataSourceUnknown DataSourceType = "unknown"
+)
