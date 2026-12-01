@@ -11,6 +11,7 @@ import (
 
 	"github.com/RaoH37/gosoap/zimbraAccount"
 	"github.com/RaoH37/gosoap/zimbraCommon"
+	"github.com/RaoH37/gosoap/zimbraConnector"
 	"github.com/RaoH37/gosoap/zimbraMail"
 	"github.com/RaoH37/gosoap/zmailbox"
 )
@@ -1047,4 +1048,37 @@ func TestImportAppointmentsRequest(t *testing.T) {
 	if resp.Content.Result.Count != 1 || resp.Content.Result.IDs == "" {
 		t.Errorf("unexpected ImportAppointmentsResponse: %+v", resp.Content.Result)
 	}
+}
+
+func TestGetDataSourcesRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	resp, err := zcs.GetDataSourcesRequest()
+	if err != nil {
+		t.Fatalf("GetDataSourcesRequest: %v", err)
+	}
+
+	for _, ds := range resp.Content.All() {
+		if ds.ID == "" {
+			t.Errorf("data source without id: %+v", ds)
+		}
+
+		t.Logf("%s %s (%s) enabled=%v", ds.Type, ds.Name, ds.ID, ds.IsEnabled)
+	}
+}
+
+// TestModifyDataSourceRequestUnknown checks that the server parses the
+// request, without modifying any data: the id does not exist.
+func TestModifyDataSourceRequestUnknown(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	err := zcs.ModifyDataSourceRequest(zimbraMail.DataSourceIMAP, "00000000-0000-0000-0000-000000000000",
+		map[string]any{"isEnabled": false})
+
+	var fault *zimbraConnector.Fault
+	if !errors.As(err, &fault) {
+		t.Fatalf("expected a SOAP fault, got %v", err)
+	}
+
+	t.Logf("%s: %s", fault.Code(), fault.Error())
 }
