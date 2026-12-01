@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/RaoH37/gosoap/internal/session"
 	"github.com/RaoH37/gosoap/zimbraCommon"
 	"github.com/RaoH37/gosoap/zimbraConnector"
 )
@@ -56,7 +57,13 @@ func buildUrl(inputUrl string) string {
 	return u.String()
 }
 
+// ZMailbox is a client for the Zimbra user SOAP API. Its methods are safe for
+// concurrent use once it is configured.
 type ZMailbox struct {
+	// Token mirrors the last token set with SetToken. Reading it directly is not
+	// safe while SetToken may run concurrently.
+	//
+	// Deprecated: use GetParsedToken, which is safe for concurrent use.
 	Token                *zimbraCommon.Token
 	url                  string
 	insecure             bool
@@ -69,36 +76,57 @@ type ZMailbox struct {
 	UserAgent            string
 	Timeout              time.Duration
 	Connector            *zimbraConnector.Connector
+	session              *session.Session
 	ctx                  context.Context
 }
 
+// GetToken returns the current raw authentication token, or "" when none is set.
 func (s *ZMailbox) GetToken() string {
-	if s.Token == nil {
-		return ""
+	return s.session.RawToken()
+}
+
+// GetParsedToken returns the current authentication token, or nil when none is set.
+func (s *ZMailbox) GetParsedToken() *zimbraCommon.Token {
+	return s.session.Token()
+}
+
+// SetToken sets the authentication token used by this client and all the
+// copies returned by WithContext.
+func (s *ZMailbox) SetToken(rawToken string) {
+	s.session.SetToken(rawToken, func(token *zimbraCommon.Token) { s.Token = token })
+}
+
+// IsTokenValid reports whether a token is set and has not expired.
+func (s *ZMailbox) IsTokenValid() bool {
+	token := s.session.Token()
+
+	return token != nil && !token.IsExpired()
+}
+
+// BuildConnector (re)creates the connector from the client configuration.
+// The current authentication token, if any, is carried over. It must not be
+// called concurrently with other methods.
+func (s *ZMailbox) BuildConnector() {
+	rawToken := ""
+	if s.session != nil {
+		rawToken = s.session.RawToken()
 	}
 
-	return s.Token.String()
-}
-
-func (s *ZMailbox) SetToken(rawToken string) {
-	s.Token = zimbraCommon.NewToken(rawToken)
-	s.Connector.SetHeaderContext(rawToken, "", nil)
-}
-
-func (s *ZMailbox) IsTokenValid() bool {
-	return s.Token != nil && !s.Token.IsExpired()
-}
-
-func (s *ZMailbox) BuildConnector() {
 	s.Connector = zimbraConnector.NewConnector(s.url, s.insecure, s.UserAgent, s.Debug, s.Timeout)
+	s.session = session.New(s.Connector, "")
+
+	if rawToken != "" {
+		s.SetToken(rawToken)
+	}
 }
 
 // WithContext returns a shallow copy of the client whose SOAP calls use ctx,
 // allowing callers to cancel them or set a deadline. The copy shares the
-// connector (and therefore the authentication header) with the original.
+// connector and the authentication state with the original.
 // A nil ctx is treated as context.Background().
 func (s *ZMailbox) WithContext(ctx context.Context) *ZMailbox {
-	c := *s
+	var c ZMailbox
+	s.session.ReadLocked(func() { c = *s })
 	c.ctx = ctx
 
 	return &c

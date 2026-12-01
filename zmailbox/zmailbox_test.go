@@ -257,7 +257,7 @@ func TestGetInfoRequest(t *testing.T) {
 		t.Errorf("version is empty")
 	}
 
-	if id := zcs.Token.ZimbraID(); id != "" && id != resp.Content.ID {
+	if id := zcs.GetParsedToken().ZimbraID(); id != "" && id != resp.Content.ID {
 		t.Errorf("expected the id of the token %q, got %q", id, resp.Content.ID)
 	}
 
