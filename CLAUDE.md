@@ -26,6 +26,7 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 - Création des clients : `zadmin.NewZAdmin(url, login, password, opts...)` et `zmailbox.New(url, opts...)`. `NewZMailbox` est déprécié.
 - Erreurs : un `*zimbraConnector.Fault` expose le code Zimbra (`Code()`, ex. `account.NO_SUCH_ACCOUNT`). Côté appelant, utiliser `zimbraConnector.FaultCode(err)` ou `IsFault(err, code)`.
 - Actions mail (`ItemAction`, `MsgAction`, `FolderAction`…) : réutilise `zimbraMail.ActionSelector`, en l'embarquant dans le sélecteur propre à la requête. Les opérations négatives s'écrivent `op.Not()` (`!read`).
+  Un sélecteur qui embarque `ActionSelector` redéfinit ses méthodes `With*` pour renvoyer son propre type (voir `FolderActionSelector`).
 
 ### Ajouter un appel SOAP
 

@@ -112,3 +112,110 @@ func (r *ActionResult) UnmarshalJSON(data []byte) error {
 
 	return json.Unmarshal(trimmed, (*plain)(r))
 }
+
+// NewFolderActionSelector returns a folder action applying op to the given
+// folder ids. Folder-specific attributes can be set on the result.
+func NewFolderActionSelector(op ItemOperation, ids ...string) FolderActionSelector {
+	return FolderActionSelector{ActionSelector: NewActionSelector(op, ids...)}
+}
+
+// NewFolderEmptyAction empties the folder, and its subfolders when
+// recursive is true.
+func NewFolderEmptyAction(folderID string, recursive bool) FolderActionSelector {
+	action := NewFolderActionSelector(ItemOperationEmpty, folderID)
+	r := zimbraCommon.ZBool(recursive)
+	action.Recursive = &r
+
+	return action
+}
+
+// NewFolderGrantAction shares the folder: it adds the grant, or updates the
+// existing grant of the same grantee.
+func NewFolderGrantAction(folderID string, grant zimbraCommon.GrantNode) FolderActionSelector {
+	action := NewFolderActionSelector(ItemOperationGrant, folderID)
+	action.Grant = &grant
+
+	return action
+}
+
+// NewFolderRevokeGrantAction revokes the grant of granteeZID on the folder.
+// Use GranteeZIDAuthUsers or GranteeZIDPublic for the "all" and "pub"
+// grantees.
+func NewFolderRevokeGrantAction(folderID string, granteeZID string) FolderActionSelector {
+	action := NewFolderActionSelector(ItemOperationUnGrant, folderID)
+	action.GranteeZID = granteeZID
+
+	return action
+}
+
+// NewFolderRetentionPolicyAction sets the retention policy of the folder.
+func NewFolderRetentionPolicyAction(folderID string, policy RetentionPolicy) FolderActionSelector {
+	action := NewFolderActionSelector(ItemOperationRetentionpolicy, folderID)
+	action.RetentionPolicy = &policy
+
+	return action
+}
+
+// The With* methods below shadow those of the embedded ActionSelector so that
+// chaining keeps a FolderActionSelector.
+
+// WithConstraint sets the target constraint (tcon).
+func (a FolderActionSelector) WithConstraint(constraint string) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithConstraint(constraint)
+	return a
+}
+
+// WithFolder sets the target parent folder id (l).
+func (a FolderActionSelector) WithFolder(folderID string) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithFolder(folderID)
+	return a
+}
+
+// WithName sets the new name (rename and update operations).
+func (a FolderActionSelector) WithName(name string) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithName(name)
+	return a
+}
+
+// WithFlags sets the flags (f). An empty string clears all the flags.
+func (a FolderActionSelector) WithFlags(flags string) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithFlags(flags)
+	return a
+}
+
+// WithTagNames sets the tag names (tn). No names clears all the tags.
+func (a FolderActionSelector) WithTagNames(names ...string) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithTagNames(names...)
+	return a
+}
+
+// WithColor sets the color index (0 to 9, 0 meaning no color).
+func (a FolderActionSelector) WithColor(color int8) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithColor(color)
+	return a
+}
+
+// WithRGB sets the color as "#RRGGBB".
+func (a FolderActionSelector) WithRGB(rgb string) FolderActionSelector {
+	a.ActionSelector = a.ActionSelector.WithRGB(rgb)
+	return a
+}
+
+// WithURL sets the remote URL of a feed or remote calendar folder.
+func (a FolderActionSelector) WithURL(url string) FolderActionSelector {
+	a.URL = url
+	return a
+}
+
+// WithView sets the default view of the folder.
+func (a FolderActionSelector) WithView(view FolderView) FolderActionSelector {
+	a.View = view
+	return a
+}
+
+// WithExcludeFreeBusy sets whether the folder is excluded from free/busy.
+func (a FolderActionSelector) WithExcludeFreeBusy(exclude bool) FolderActionSelector {
+	e := zimbraCommon.ZBool(exclude)
+	a.ExcludeFreeBusy = &e
+	return a
+}

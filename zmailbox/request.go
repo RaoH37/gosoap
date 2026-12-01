@@ -326,3 +326,68 @@ func (s *ZMailbox) DistributionListActionRequest(id string, name string, action 
 
 	return s.Connector.InvokeContext(s.context(), req, &resp)
 }
+
+// FolderActionRequest applies action to folders (rename, move, empty,
+// share with a grant, retention policy...). See the zimbraMail.NewFolder*
+// helpers.
+func (s *ZMailbox) FolderActionRequest(action zimbraMail.FolderActionSelector) (*zimbraMail.FolderActionResponse, error) {
+	req, resp := zimbraMail.NewFolderActionRequest(action)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// CreateSearchFolderRequest creates, in the folder parentID, a search folder
+// running query. options, when not nil, can set the types, sort order or
+// color.
+func (s *ZMailbox) CreateSearchFolderRequest(name string, query string, parentID string, options func(*zimbraMail.CreateSearchFolderRequest)) (*zimbraMail.CreateSearchFolderResponse, error) {
+	req, resp := zimbraMail.NewCreateSearchFolderRequest(name, query, parentID)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// GetSearchFolderRequest returns all the search folders.
+func (s *ZMailbox) GetSearchFolderRequest() (*zimbraMail.GetSearchFolderResponse, error) {
+	req, resp := zimbraMail.NewGetSearchFolderRequest()
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifySearchFolderRequest changes the query of the search folder id.
+// options, when not nil, can set the types or sort order. Use
+// FolderActionRequest to rename, move or recolor it.
+func (s *ZMailbox) ModifySearchFolderRequest(id string, query string, options func(*zimbraMail.ModifySearchFolderRequest)) error {
+	req, resp := zimbraMail.NewModifySearchFolderRequest(id, query)
+
+	if options != nil {
+		options(req)
+	}
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// GetTagRequest returns all the tags.
+func (s *ZMailbox) GetTagRequest() (*zimbraMail.GetTagResponse, error) {
+	req, resp := zimbraMail.NewGetTagRequest()
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}

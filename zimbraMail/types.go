@@ -63,3 +63,30 @@ const (
 	ItemOperationUrl                 ItemOperation = "url"
 	ItemOperationWebofflinesyncdays  ItemOperation = "webofflinesyncdays"
 )
+
+// PolicyType is the type of a retention policy.
+type PolicyType string
+
+const (
+	PolicyTypeUser   PolicyType = "user"
+	PolicyTypeSystem PolicyType = "system"
+)
+
+// Grantee types of a folder grant (zimbraCommon.GrantNode.GranteeType).
+const (
+	FolderGranteeUser      = "usr"
+	FolderGranteeGroup     = "grp"
+	FolderGranteeDomain    = "dom"
+	FolderGranteeCos       = "cos"
+	FolderGranteeAuthUsers = "all"
+	FolderGranteePublic    = "pub"
+	FolderGranteeGuest     = "guest"
+	FolderGranteeKey       = "key"
+)
+
+// Special grantee ids used to revoke the grants to all authenticated users
+// and to the public, which have no real zimbraId.
+const (
+	GranteeZIDAuthUsers = "00000000-0000-0000-0000-000000000000"
+	GranteeZIDPublic    = "99999999-9999-9999-9999-999999999999"
+)

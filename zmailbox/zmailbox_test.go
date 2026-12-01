@@ -26,21 +26,6 @@ var (
 	mailboxErr  error
 )
 
-// FolderActionRequest is only used to delete the folders created by the tests.
-type FolderActionRequest struct {
-	Content FolderActionRequestContent `json:"FolderActionRequest"`
-}
-
-type FolderActionRequestContent struct {
-	Urn    string             `json:"_jsns"`
-	Action FolderActionAction `json:"action"`
-}
-
-type FolderActionAction struct {
-	ID        string                   `json:"id"`
-	Operation zimbraMail.ItemOperation `json:"op"`
-}
-
 // env returns the value of an environment variable, or skips the test when it is not set.
 func env(t *testing.T, name string) string {
 	t.Helper()
@@ -113,17 +98,9 @@ func newTestMailbox(t *testing.T) *zmailbox.ZMailbox {
 }
 
 func deleteFolder(zcs *zmailbox.ZMailbox, id string) error {
-	req := &FolderActionRequest{
-		Content: FolderActionRequestContent{
-			Urn: zimbraMail.Urn,
-			Action: FolderActionAction{
-				ID:        id,
-				Operation: zimbraMail.ItemOperationDelete,
-			},
-		},
-	}
+	_, err := zcs.FolderActionRequest(zimbraMail.NewFolderActionSelector(zimbraMail.ItemOperationDelete, id))
 
-	return zcs.Connector.Invoke(req, nil)
+	return err
 }
 
 func findFolder(folders []zimbraMail.FolderResponse, id string) *zimbraMail.FolderResponse {
@@ -662,5 +639,174 @@ func TestGetShareInfoRequest(t *testing.T) {
 		}
 
 		t.Logf("%s:%s (%s)", share.OwnerEmail, share.FolderPath, share.Rights)
+	}
+}
+
+// createTestFolder creates a message folder under the root, deleted at the
+// end of the test.
+func createTestFolder(t *testing.T, zcs *zmailbox.ZMailbox) zimbraMail.Folder {
+	t.Helper()
+
+	resp, err := zcs.CreateFolderRequest(testPrefix+randString(6), zimbraMail.FolderViewMessage, rootFolderId, nil)
+	if err != nil {
+		t.Fatalf("CreateFolderRequest: %v", err)
+	}
+
+	if len(resp.Content.Folder) != 1 || resp.Content.Folder[0].ID == "" {
+		t.Fatalf("unexpected CreateFolderResponse: %+v", resp.Content)
+	}
+
+	folder := resp.Content.Folder[0]
+
+	t.Cleanup(func() {
+		if err := deleteFolder(zcs, folder.ID); err != nil {
+			t.Errorf("cleanup folder: %v", err)
+		}
+	})
+
+	return folder
+}
+
+func TestFolderActions(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	folder := createTestFolder(t, zcs)
+	renamed := folder.Name + ".renamed"
+
+	steps := []struct {
+		name   string
+		action zimbraMail.FolderActionSelector
+	}{
+		{"update", zimbraMail.NewFolderActionSelector(zimbraMail.ItemOperationUpdate, folder.ID).WithName(renamed).WithColor(5)},
+		{"grant", zimbraMail.NewFolderGrantAction(folder.ID, zimbraCommon.GrantNode{
+			Perm:        "r",
+			GranteeType: zimbraMail.FolderGranteeAuthUsers,
+		})},
+		{"!grant", zimbraMail.NewFolderRevokeGrantAction(folder.ID, zimbraMail.GranteeZIDAuthUsers)},
+		{"retentionpolicy", zimbraMail.NewFolderRetentionPolicyAction(folder.ID, zimbraMail.RetentionPolicy{
+			Keep: &zimbraMail.RetentionPolicyList{
+				Policies: []zimbraMail.Policy{{Type: zimbraMail.PolicyTypeUser, Lifetime: "365d"}},
+			},
+		})},
+		{"empty", zimbraMail.NewFolderEmptyAction(folder.ID, false)},
+	}
+
+	for _, step := range steps {
+		resp, err := zcs.FolderActionRequest(step.action)
+		if err != nil {
+			t.Fatalf("FolderActionRequest %s: %v", step.name, err)
+		}
+
+		if resp.Content.Action.IDs != folder.ID {
+			t.Errorf("FolderActionRequest %s applied to %q, want %q", step.name, resp.Content.Action.IDs, folder.ID)
+		}
+	}
+
+	list, err := zcs.GetFolderRequest(zimbraMail.FolderViewMessage)
+	if err != nil {
+		t.Fatalf("GetFolderRequest: %v", err)
+	}
+
+	found := findFolder(list.Content.Folders, folder.ID)
+	if found == nil {
+		t.Fatalf("folder %s not found", folder.ID)
+	}
+
+	if found.Name != renamed || found.Color != 5 {
+		t.Errorf("folder not updated: name=%q color=%d", found.Name, found.Color)
+	}
+
+	if len(found.Acls.Grants) != 0 {
+		t.Errorf("grant not revoked: %+v", found.Acls.Grants)
+	}
+}
+
+func TestSearchFolderLifecycle(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	name := testPrefix + randString(6)
+
+	created, err := zcs.CreateSearchFolderRequest(name, "is:unread", rootFolderId, func(req *zimbraMail.CreateSearchFolderRequest) {
+		req.Content.Search.Types = "message"
+	})
+	if err != nil {
+		t.Fatalf("CreateSearchFolderRequest: %v", err)
+	}
+
+	if len(created.Content.Search) != 1 || created.Content.Search[0].ID == "" {
+		t.Fatalf("unexpected CreateSearchFolderResponse: %+v", created.Content)
+	}
+
+	id := created.Content.Search[0].ID
+
+	t.Cleanup(func() {
+		if err := deleteFolder(zcs, id); err != nil {
+			t.Errorf("cleanup search folder: %v", err)
+		}
+	})
+
+	if err := zcs.ModifySearchFolderRequest(id, "is:flagged", nil); err != nil {
+		t.Fatalf("ModifySearchFolderRequest: %v", err)
+	}
+
+	list, err := zcs.GetSearchFolderRequest()
+	if err != nil {
+		t.Fatalf("GetSearchFolderRequest: %v", err)
+	}
+
+	found := false
+
+	for _, search := range list.Content.Search {
+		if search.ID == id {
+			found = true
+
+			if search.Query != "is:flagged" {
+				t.Errorf("query = %q, want %q", search.Query, "is:flagged")
+			}
+		}
+	}
+
+	if !found {
+		t.Fatalf("search folder %s not found", id)
+	}
+}
+
+func TestGetTagRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	name := testPrefix + randString(6)
+
+	created, err := zcs.CreateTagRequest(name, nil)
+	if err != nil {
+		t.Fatalf("CreateTagRequest: %v", err)
+	}
+
+	if len(created.Content.Tag) != 1 {
+		t.Fatalf("unexpected CreateTagResponse: %+v", created.Content)
+	}
+
+	id := created.Content.Tag[0].ID
+
+	t.Cleanup(func() {
+		if _, err := zcs.ItemActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, id)); err != nil {
+			t.Errorf("cleanup tag: %v", err)
+		}
+	})
+
+	resp, err := zcs.GetTagRequest()
+	if err != nil {
+		t.Fatalf("GetTagRequest: %v", err)
+	}
+
+	found := false
+
+	for _, tag := range resp.Content.Tags {
+		if tag.ID == id && tag.Name == name {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Errorf("tag %s (%s) not found in %+v", name, id, resp.Content.Tags)
 	}
 }

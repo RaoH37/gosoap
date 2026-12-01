@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/RaoH37/gosoap/internal/testutil"
+	"github.com/RaoH37/gosoap/zimbraCommon"
 	"github.com/RaoH37/gosoap/zimbraMail"
 )
 
@@ -73,4 +74,53 @@ func TestItemOperationNot(t *testing.T) {
 			t.Errorf("%q.Not() = %q, want %q", tt.op, got, tt.want)
 		}
 	}
+}
+
+func TestFolderActionUpdateChaining(t *testing.T) {
+	a := zimbraMail.NewFolderActionSelector(zimbraMail.ItemOperationUpdate, "257").
+		WithName("Renamed").
+		WithFolder("1").
+		WithColor(4).
+		WithFlags("#").
+		WithURL("https://example.com/feed").
+		WithView(zimbraMail.FolderViewMessage).
+		WithExcludeFreeBusy(true)
+
+	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"update","id":"257","name":"Renamed","l":"1","color":4,"f":"#",`+
+		`"url":"https://example.com/feed","view":"message","excludeFreeBusy":1}`)
+}
+
+func TestFolderEmptyAction(t *testing.T) {
+	testutil.AssertJSONEqual(t, marshal(t, zimbraMail.NewFolderEmptyAction("2", false)),
+		`{"op":"empty","id":"2","recursive":0}`)
+}
+
+func TestFolderGrantAction(t *testing.T) {
+	a := zimbraMail.NewFolderGrantAction("257", zimbraCommon.GrantNode{
+		Perm:        "rwidx",
+		GranteeType: zimbraMail.FolderGranteeUser,
+		GranteeName: "other@example.com",
+	})
+
+	testutil.AssertJSONEqual(t, marshal(t, a),
+		`{"op":"grant","id":"257","grant":{"perm":"rwidx","gt":"usr","d":"other@example.com"}}`)
+}
+
+func TestFolderRevokeGrantAction(t *testing.T) {
+	a := zimbraMail.NewFolderRevokeGrantAction("257", zimbraMail.GranteeZIDPublic)
+
+	testutil.AssertJSONEqual(t, marshal(t, a),
+		`{"op":"!grant","id":"257","zid":"99999999-9999-9999-9999-999999999999"}`)
+}
+
+func TestFolderRetentionPolicyAction(t *testing.T) {
+	a := zimbraMail.NewFolderRetentionPolicyAction("257", zimbraMail.RetentionPolicy{
+		Keep: &zimbraMail.RetentionPolicyList{
+			Policies: []zimbraMail.Policy{{Type: zimbraMail.PolicyTypeUser, Lifetime: "365d"}},
+		},
+		Purge: &zimbraMail.RetentionPolicyList{},
+	})
+
+	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"retentionpolicy","id":"257","retentionPolicy":{`+
+		`"keep":{"policy":[{"type":"user","lifetime":"365d"}]},"purge":{}}}`)
 }

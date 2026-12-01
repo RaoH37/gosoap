@@ -432,3 +432,111 @@ func TestDistributionListActionRequestRename(t *testing.T) {
 	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount","dl":{"by":"name","_content":"old@example.com"},`+
 		`"action":{"op":"rename","newName":{"_content":"new@example.com"}}}`)
 }
+
+func TestFolderActionRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("FolderActionRequest", `{"action":{"id":"257","op":"grant","zid":"zid-2"}}`)
+
+	action := zimbraMail.NewFolderGrantAction("257", zimbraCommon.GrantNode{
+		Perm:        "r",
+		GranteeType: zimbraMail.FolderGranteeUser,
+		GranteeName: "other@example.com",
+	})
+
+	resp, err := zm.FolderActionRequest(action)
+	if err != nil {
+		t.Fatalf("FolderActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail",`+
+		`"action":{"op":"grant","id":"257","grant":{"perm":"r","gt":"usr","d":"other@example.com"}}}`)
+
+	if resp.Content.Action.IDs != "257" || resp.Content.Action.Op != zimbraMail.ItemOperationGrant {
+		t.Errorf("unexpected response: %+v", resp.Content.Action)
+	}
+}
+
+func TestCreateSearchFolderRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("CreateSearchFolderRequest", `{"search":[{"id":"500","name":"Unread","l":"1",`+
+		`"query":"is:unread","types":"message","sortBy":"dateDesc","absFolderPath":"/Unread"}]}`)
+
+	resp, err := zm.CreateSearchFolderRequest("Unread", "is:unread", "1", func(req *zimbraMail.CreateSearchFolderRequest) {
+		req.Content.Search.Types = "message"
+		req.Content.Search.SortBy = "dateDesc"
+		req.Content.Search.Color = 2
+	})
+	if err != nil {
+		t.Fatalf("CreateSearchFolderRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","search":{"name":"Unread","query":"is:unread",`+
+		`"types":"message","sortBy":"dateDesc","l":"1","color":2}}`)
+
+	if len(resp.Content.Search) != 1 || resp.Content.Search[0].ID != "500" || resp.Content.Search[0].Query != "is:unread" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestGetSearchFolderRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetSearchFolderRequest", `{"search":[{"id":"500","name":"Unread","query":"is:unread"},`+
+		`{"id":"501","name":"Flagged","query":"is:flagged"}]}`)
+
+	resp, err := zm.GetSearchFolderRequest()
+	if err != nil {
+		t.Fatalf("GetSearchFolderRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail"}`)
+
+	if len(resp.Content.Search) != 2 || resp.Content.Search[1].Name != "Flagged" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestModifySearchFolderRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ModifySearchFolderRequest", `{}`)
+
+	err := zm.ModifySearchFolderRequest("500", "is:unread in:inbox", func(req *zimbraMail.ModifySearchFolderRequest) {
+		req.Content.Search.Types = "conversation"
+	})
+	if err != nil {
+		t.Fatalf("ModifySearchFolderRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t,
+		`{"_jsns":"urn:zimbraMail","search":{"id":"500","query":"is:unread in:inbox","types":"conversation"}}`)
+}
+
+func TestGetTagRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetTagRequest", `{"tag":[{"id":"64","name":"work","color":3,"u":2,"n":10},{"id":"65","name":"home","rgb":"#00FF00"}]}`)
+
+	resp, err := zm.GetTagRequest()
+	if err != nil {
+		t.Fatalf("GetTagRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail"}`)
+
+	tags := resp.Content.Tags
+	if len(tags) != 2 || tags[0].Count != 10 || tags[0].Unread != 2 || tags[1].RGB != "#00FF00" {
+		t.Errorf("unexpected response: %+v", tags)
+	}
+}
+
+func TestCreateFolderRequestFlags(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("CreateFolderRequest", `{"folder":[{"id":"600","name":"Checked","l":"1"}]}`)
+
+	_, err := zm.CreateFolderRequest("Checked", zimbraMail.FolderViewMessage, "1", func(req *zimbraMail.CreateFolderRequest) {
+		req.Content.Folder.Flags = "#"
+	})
+	if err != nil {
+		t.Fatalf("CreateFolderRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","folder":{"name":"Checked","view":"message","f":"#","l":"1"}}`)
+}

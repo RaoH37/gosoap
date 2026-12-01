@@ -87,6 +87,8 @@ type GrantNode struct {
 	Expiry      int64  `json:"expiry,omitempty"`
 	GranteeName string `json:"d,omitempty"`
 	Password    string `json:"pw,omitempty"`
+	// Key is the access key of a "key" grantee.
+	Key string `json:"key,omitempty"`
 }
 
 type UrnRequestContent struct {
