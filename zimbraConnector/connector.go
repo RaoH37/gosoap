@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/RaoH37/gosoap/zimbraCommon"
@@ -17,16 +18,18 @@ import (
 
 const Urn = "urn:zimbra"
 
-// Cache pour la réflexion pour ne pas recalculer les noms à chaque fois
+// nameCache memoizes SOAP request names computed by reflection.
 var nameCache sync.Map
 
 type Connector struct {
 	url       string
 	userAgent string
-	header    *HeaderContext
-	client    *http.Client
-	Debug     bool
-	timeout   time.Duration
+	// header is replaced atomically so that SetHeaderContext can be called
+	// while requests are in flight on other goroutines.
+	header  atomic.Pointer[HeaderContext]
+	client  *http.Client
+	Debug   bool
+	timeout time.Duration
 }
 
 func NewConnector(url string, insecure bool, userAgent string, debug bool, timeout time.Duration) *Connector {
@@ -60,10 +63,22 @@ func (connector *Connector) SetHeaderContext(token string, serverId string, acco
 		header.UserAgent = &zimbraCommon.NameNode{Name: connector.userAgent}
 	}
 
-	connector.header = &header
+	connector.header.Store(&header)
 }
 
+// Invoke sends request and decodes the reply into response (which may be nil).
+// It is equivalent to InvokeContext with context.Background().
 func (connector *Connector) Invoke(request interface{}, response interface{}) error {
+	return connector.InvokeContext(context.Background(), request, response)
+}
+
+// InvokeContext sends request and decodes the reply into response (which may be nil).
+// The connector timeout still applies on top of any deadline carried by ctx.
+func (connector *Connector) InvokeContext(ctx context.Context, request interface{}, response interface{}) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	envelope := connector.buildEnvelope(request)
 	soapRequestName := getSoapRequestName(request)
 
@@ -72,25 +87,28 @@ func (connector *Connector) Invoke(request interface{}, response interface{}) er
 		fmt.Printf(">>> REQUEST %s:\n%s\n", soapRequestName, string(bb))
 	}
 
-	return connector.doRequest(soapRequestName, envelope, response)
+	return connector.doRequest(ctx, soapRequestName, envelope, response)
 }
 
 func (connector *Connector) buildEnvelope(request interface{}) Envelope {
 	env := Envelope{Body: request}
-	if connector.header != nil {
-		env.Header = &Header{Content: connector.header}
+	if header := connector.header.Load(); header != nil {
+		env.Header = &Header{Content: header}
 	}
 	return env
 }
 
-func (connector *Connector) doRequest(soapRequestName string, envelope Envelope, response interface{}) error {
+func (connector *Connector) doRequest(ctx context.Context, soapRequestName string, envelope Envelope, response interface{}) error {
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(envelope); err != nil {
 		return fmt.Errorf("failed to encode envelope: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), connector.timeout)
-	defer cancel()
+	if connector.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, connector.timeout)
+		defer cancel()
+	}
 
 	targetURL := fmt.Sprintf("%s/%s", connector.url, soapRequestName)
 
