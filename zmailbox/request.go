@@ -436,3 +436,66 @@ func (s *ZMailbox) SendMsgRequest(msg zimbraMail.MsgToSend, options func(*zimbra
 
 	return &resp, nil
 }
+
+// GetContactsRequest returns the contacts of the folder folderID, or of all
+// folders when it is empty. options, when not nil, can restrict the ids or
+// fields returned.
+func (s *ZMailbox) GetContactsRequest(folderID string, options func(*zimbraMail.GetContactsRequest)) (*zimbraMail.GetContactsResponse, error) {
+	req, resp := zimbraMail.NewGetContactsRequest(folderID)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// CreateContactRequest creates a contact with the given fields in the folder
+// folderID (zimbraMail.ContactsFolderID for the default folder). options,
+// when not nil, can set tags.
+func (s *ZMailbox) CreateContactRequest(folderID string, attrs zimbraCommon.AttrsNode, options func(*zimbraMail.CreateContactRequest)) (*zimbraMail.CreateContactResponse, error) {
+	req, resp := zimbraMail.NewCreateContactRequest(folderID, attrs)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// CreateContactGroupRequest creates a contact group named name in the folder
+// folderID.
+func (s *ZMailbox) CreateContactGroupRequest(folderID string, name string, members ...zimbraMail.ContactGroupMember) (*zimbraMail.CreateContactResponse, error) {
+	req, resp := zimbraMail.NewCreateContactGroupRequest(folderID, name, members...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifyContactRequest changes the given fields of the contact id (an empty
+// value removes a field). options, when not nil, can replace all the fields
+// or change the members of a group.
+func (s *ZMailbox) ModifyContactRequest(id string, attrs zimbraCommon.AttrsNode, options func(*zimbraMail.ModifyContactRequest)) (*zimbraMail.ModifyContactResponse, error) {
+	req, resp := zimbraMail.NewModifyContactRequest(id, attrs)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}

@@ -210,3 +210,48 @@ func NewMsgToSend(subject string, text string, html string, emails ...EmailAddre
 
 	return msg
 }
+
+// NewGetContactsRequest returns the contacts of the folder folderID, or of
+// all folders when it is empty.
+func NewGetContactsRequest(folderID string) (*GetContactsRequest, GetContactsResponse) {
+	return &GetContactsRequest{
+		Content: GetContactsRequestContent{Urn: Urn, FolderID: folderID},
+	}, GetContactsResponse{}
+}
+
+// NewCreateContactRequest creates a contact with the given fields in the
+// folder folderID (ContactsFolderID for the default folder).
+func NewCreateContactRequest(folderID string, attrs zimbraCommon.AttrsNode) (*CreateContactRequest, CreateContactResponse) {
+	return &CreateContactRequest{
+		Content: CreateContactRequestContent{
+			Urn:     Urn,
+			Contact: ContactSpec{FolderID: folderID, Attrs: attrs},
+		},
+	}, CreateContactResponse{}
+}
+
+// NewCreateContactGroupRequest creates a contact group named name, with the
+// same fields as zm-ruby-client (nickname, fullName, fileAs and type).
+func NewCreateContactGroupRequest(folderID string, name string, members ...ContactGroupMember) (*CreateContactRequest, CreateContactResponse) {
+	req, resp := NewCreateContactRequest(folderID, zimbraCommon.AttrsNode{
+		{Name: "nickname", Value: name},
+		{Name: "fullName", Value: name},
+		{Name: "fileAs", Value: "8:" + name},
+		{Name: "type", Value: "group"},
+	})
+	req.Content.Contact.Members = members
+
+	return req, resp
+}
+
+// NewModifyContactRequest changes the given fields of the contact id; the
+// other fields are kept. Group members can be added or removed by setting
+// Members with an Op on the returned request.
+func NewModifyContactRequest(id string, attrs zimbraCommon.AttrsNode) (*ModifyContactRequest, ModifyContactResponse) {
+	return &ModifyContactRequest{
+		Content: ModifyContactRequestContent{
+			Urn:     Urn,
+			Contact: ContactSpec{ID: id, Attrs: attrs},
+		},
+	}, ModifyContactResponse{}
+}

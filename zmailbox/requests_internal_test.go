@@ -641,3 +641,110 @@ func TestSendMsgRequestNoSave(t *testing.T) {
 		t.Errorf("noSave = %d, want 1", body.NoSave)
 	}
 }
+
+func TestGetContactsRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetContactsRequest", `{"cn":[{"id":"800","l":"7","fileAsStr":"Doe, John","_attrs":{"email":"john@example.com"}}]}`)
+
+	resp, err := zm.GetContactsRequest(zimbraMail.ContactsFolderID, nil)
+	if err != nil {
+		t.Fatalf("GetContactsRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","l":"7"}`)
+
+	if len(resp.Content.Contacts) != 1 || resp.Content.Contacts[0].Value("email") != "john@example.com" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestGetContactsRequestOptions(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetContactsRequest", `{}`)
+
+	_, err := zm.GetContactsRequest("", func(req *zimbraMail.GetContactsRequest) {
+		req.Content.Contacts = []zimbraMail.MessageRef{{ID: "800"}, {ID: "801"}}
+		req.Content.Attrs = []zimbraMail.AttributeName{{Name: "email"}}
+	})
+	if err != nil {
+		t.Fatalf("GetContactsRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","cn":[{"id":"800"},{"id":"801"}],"a":[{"n":"email"}]}`)
+}
+
+func TestCreateContactRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("CreateContactRequest", `{"cn":[{"id":"800","l":"7"}]}`)
+
+	attrs := zimbraCommon.AttrsNode{
+		{Name: "firstName", Value: "John"},
+		{Name: "email", Value: "john@example.com"},
+	}
+
+	resp, err := zm.CreateContactRequest(zimbraMail.ContactsFolderID, attrs, func(req *zimbraMail.CreateContactRequest) {
+		req.Content.Contact.TagNames = "work"
+	})
+	if err != nil {
+		t.Fatalf("CreateContactRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","cn":{"l":"7","tn":"work","a":[`+
+		`{"n":"firstName","_content":"John"},{"n":"email","_content":"john@example.com"}]}}`)
+
+	if len(resp.Content.Contacts) != 1 || resp.Content.Contacts[0].ID != "800" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestCreateContactGroupRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("CreateContactRequest", `{"cn":[{"id":"801","l":"7"}]}`)
+
+	_, err := zm.CreateContactGroupRequest(zimbraMail.ContactsFolderID, "Team",
+		zimbraMail.ContactGroupMember{Type: zimbraMail.ContactMemberInline, Value: "a@example.com"},
+		zimbraMail.ContactGroupMember{Type: zimbraMail.ContactMemberContact, Value: "800"})
+	if err != nil {
+		t.Fatalf("CreateContactGroupRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","cn":{"l":"7","a":[`+
+		`{"n":"nickname","_content":"Team"},{"n":"fullName","_content":"Team"},`+
+		`{"n":"fileAs","_content":"8:Team"},{"n":"type","_content":"group"}],`+
+		`"m":[{"type":"I","value":"a@example.com"},{"type":"C","value":"800"}]}}`)
+}
+
+func TestModifyContactRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ModifyContactRequest", `{"cn":[{"id":"801"}]}`)
+
+	_, err := zm.ModifyContactRequest("801", nil, func(req *zimbraMail.ModifyContactRequest) {
+		req.Content.Contact.Members = []zimbraMail.ContactGroupMember{
+			{Type: zimbraMail.ContactMemberInline, Value: "b@example.com", Op: zimbraMail.ContactMemberAdd},
+			{Type: zimbraMail.ContactMemberInline, Value: "a@example.com", Op: zimbraMail.ContactMemberRemove},
+		}
+	})
+	if err != nil {
+		t.Fatalf("ModifyContactRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","cn":{"id":"801","m":[`+
+		`{"type":"I","value":"b@example.com","op":"+"},{"type":"I","value":"a@example.com","op":"-"}]}}`)
+}
+
+func TestModifyContactRequestReplace(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ModifyContactRequest", `{"cn":[{"id":"800"}]}`)
+
+	_, err := zm.ModifyContactRequest("800", zimbraCommon.AttrsNode{{Name: "company", Value: "ACME"}},
+		func(req *zimbraMail.ModifyContactRequest) {
+			replace := zimbraCommon.ZBool(true)
+			req.Content.Replace = &replace
+		})
+	if err != nil {
+		t.Fatalf("ModifyContactRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t,
+		`{"_jsns":"urn:zimbraMail","replace":1,"cn":{"id":"800","a":[{"n":"company","_content":"ACME"}]}}`)
+}
