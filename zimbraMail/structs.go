@@ -14,6 +14,17 @@ type GetFolderRequestContent struct {
 	View            FolderView         `json:"view,omitempty"`
 	Tr              zimbraCommon.ZBool `json:"tr,omitzero"`
 	Urn             string             `json:"_jsns"`
+	// Depth limits the depth of the returned subfolders (nil: unlimited).
+	Depth *int `json:"depth,omitempty"`
+	// Folder returns only this folder and its subfolders.
+	Folder *FolderSelector `json:"folder,omitempty"`
+}
+
+// FolderSelector selects a folder by id, path or UUID.
+type FolderSelector struct {
+	ID   string `json:"l,omitempty"`
+	Path string `json:"path,omitempty"`
+	UUID string `json:"uuid,omitempty"`
 }
 
 type GetFolderResponse struct {

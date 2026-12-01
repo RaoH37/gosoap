@@ -66,8 +66,10 @@ type NameNode struct {
 	Value string `json:"_content,omitempty"`
 }
 
+// AttrNamesNode holds "attr" elements ({"name": ..., "_content": ...}), as
+// in GetLicenseResponse.
 type AttrNamesNode struct {
-	Attributs []NameNode `json:"omitempty"`
+	Attributs []NameNode `json:"attr,omitempty"`
 }
 
 func (anr *AttrNamesNode) ToAttrsNode() []AttrNode {

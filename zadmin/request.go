@@ -4,7 +4,6 @@ import (
 	"github.com/RaoH37/gosoap/zimbraAccount"
 	"github.com/RaoH37/gosoap/zimbraAdmin"
 	"github.com/RaoH37/gosoap/zimbraCommon"
-	"github.com/RaoH37/gosoap/zimbraConnector"
 )
 
 func (s *ZAdmin) invokeWithoutResponse(req interface{}) error {
@@ -231,40 +230,32 @@ func (s *ZAdmin) GetLicenseRequest() (*zimbraAdmin.GetLicenseResponse, error) {
 	return &resp, nil
 }
 
-func (s *ZAdmin) GetQuotaUsageRequest(serverId string, domain string, allServers bool) (*zimbraAdmin.GetQuotaUsageResponse, error) {
-	var connector *zimbraConnector.Connector
-
-	if serverId != s.session.ServerID() {
-		// Use another connector for this request
-		connector = s.newConnector()
-		connector.SetHeaderContext(s.GetToken(), serverId, nil)
-	} else {
-		connector = s.Connector
-	}
-
+// GetQuotaUsageRequest returns the quota usage of the accounts of domain (all
+// domains when empty), computed by the server serverId (no target server when
+// empty) or by all servers when allServers is true. options, when
+// not nil, can set the limit, offset, sort order or force a refresh.
+func (s *ZAdmin) GetQuotaUsageRequest(serverId string, domain string, allServers bool, options ...func(*zimbraAdmin.GetQuotaUsageRequest)) (*zimbraAdmin.GetQuotaUsageResponse, error) {
 	req, resp := zimbraAdmin.NewGetQuotaUsageRequest(domain, allServers, 0, 0, "", true, false)
 
-	if err := connector.InvokeContext(s.context(), req, &resp); err != nil {
+	for _, option := range options {
+		if option != nil {
+			option(req)
+		}
+	}
+
+	if err := s.forServer(serverId).Connector.InvokeContext(s.context(), req, &resp); err != nil {
 		return nil, err
 	}
 
 	return &resp, nil
 }
 
+// GetAllMailboxesRequest returns the mailboxes hosted by the server serverId
+// (the server receiving the request when empty).
 func (s *ZAdmin) GetAllMailboxesRequest(serverId string) (*zimbraAdmin.GetAllMailboxesResponse, error) {
-	var connector *zimbraConnector.Connector
-
-	if serverId != s.session.ServerID() {
-		// Use another connector for this request
-		connector = s.newConnector()
-		connector.SetHeaderContext(s.GetToken(), serverId, nil)
-	} else {
-		connector = s.Connector
-	}
-
 	req, resp := zimbraAdmin.NewGetAllMailboxesRequest()
 
-	if err := connector.InvokeContext(s.context(), req, &resp); err != nil {
+	if err := s.forServer(serverId).Connector.InvokeContext(s.context(), req, &resp); err != nil {
 		return nil, err
 	}
 

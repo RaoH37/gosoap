@@ -173,3 +173,33 @@ func (s *ZAdmin) context() context.Context {
 
 	return s.ctx
 }
+
+// WithTargetServer returns a copy of the client whose SOAP calls are executed
+// by the server serverID (zimbraId of the server), like a "targetServer"
+// header. It is needed by calls that only act on the server receiving them,
+// such as BackupQueryRequest. The copy has its own connector and
+// authentication state, initialized with the current token: a token set on
+// the copy is not seen by the original.
+func (s *ZAdmin) WithTargetServer(serverID string) *ZAdmin {
+	c := s.WithContext(s.ctx)
+	c.serverId = serverID
+	c.Connector = s.newConnector()
+	c.session = session.New(c.Connector, serverID)
+
+	if token := s.GetToken(); token != "" {
+		c.session.SetToken(token, nil)
+	}
+
+	return c
+}
+
+// forServer returns the client itself when serverID is already its target
+// server, and a copy targeting serverID otherwise (an empty serverID meaning
+// no target server).
+func (s *ZAdmin) forServer(serverID string) *ZAdmin {
+	if serverID == s.session.ServerID() {
+		return s
+	}
+
+	return s.WithTargetServer(serverID)
+}
