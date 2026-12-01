@@ -50,44 +50,10 @@ func NewNoOpRequest() (*NoOpRequest, NoOpResponse) {
 	}, NoOpResponse{}
 }
 
-func NewFolderActionRequest(
-	op ItemOperation,
-	name string,
-	view FolderView,
-	id string,
-	parentId string,
-	recursive bool,
-	url string,
-	excludeFreeBusy bool,
-	zid string,
-	gt string,
-	flags zimbraCommon.StringList,
-	color int8,
-	rgb string,
-	tags zimbraCommon.StringList) (*FolderActionRequest, FolderActionResponse) {
-	zrecursive := zimbraCommon.ZBool(recursive)
-	zexcludeFreeBusy := zimbraCommon.ZBool(excludeFreeBusy)
-
+// NewFolderActionRequest applies action to folders.
+func NewFolderActionRequest(action FolderActionSelector) (*FolderActionRequest, FolderActionResponse) {
 	return &FolderActionRequest{
-		Content: FolderActionRequestContent{
-			Urn: Urn,
-			Action: ActioNode{
-				Recursive:       &zrecursive,
-				Url:             url,
-				ExcludeFreeBusy: &zexcludeFreeBusy,
-				ZID:             zid,
-				GranteeType:     gt,
-				View:            view,
-				ID:              id,
-				Operation:       op,
-				ParentID:        parentId,
-				Flags:           flags,
-				Color:           color,
-				RGB:             rgb,
-				Name:            name,
-				Tags:            tags,
-			},
-		},
+		Content: FolderActionRequestContent{Urn: Urn, Action: action},
 	}, FolderActionResponse{}
 }
 
@@ -152,4 +118,39 @@ func NewItemActionRequest(action ActionSelector) (*ItemActionRequest, ItemAction
 	return &ItemActionRequest{
 		Content: ItemActionRequestContent{Urn: Urn, Action: action},
 	}, ItemActionResponse{}
+}
+
+// NewCreateSearchFolderRequest creates, in the folder parentID, a search
+// folder running query. Types, sort order and color can be set on the
+// returned request.
+func NewCreateSearchFolderRequest(name string, query string, parentID string) (*CreateSearchFolderRequest, CreateSearchFolderResponse) {
+	return &CreateSearchFolderRequest{
+		Content: CreateSearchFolderRequestContent{
+			Urn:    Urn,
+			Search: SearchFolderNode{Name: name, Query: query, ParentID: parentID},
+		},
+	}, CreateSearchFolderResponse{}
+}
+
+func NewGetSearchFolderRequest() (*GetSearchFolderRequest, GetSearchFolderResponse) {
+	return &GetSearchFolderRequest{
+		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
+	}, GetSearchFolderResponse{}
+}
+
+// NewModifySearchFolderRequest changes the query of the search folder id.
+// Types and sort order can be set on the returned request.
+func NewModifySearchFolderRequest(id string, query string) (*ModifySearchFolderRequest, ModifySearchFolderResponse) {
+	return &ModifySearchFolderRequest{
+		Content: ModifySearchFolderRequestContent{
+			Urn:    Urn,
+			Search: SearchFolderNode{ID: id, Query: query},
+		},
+	}, ModifySearchFolderResponse{}
+}
+
+func NewGetTagRequest() (*GetTagRequest, GetTagResponse) {
+	return &GetTagRequest{
+		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
+	}, GetTagResponse{}
 }

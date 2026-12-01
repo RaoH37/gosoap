@@ -39,6 +39,8 @@ type FolderResponse struct {
 	Folders       []FolderResponse `json:"folder"`
 	Acls          AclNode          `json:"acl"`
 	Links         []LinkResponse   `json:"link"`
+	// SearchFolders holds the search folders (saved searches) of the folder.
+	SearchFolders []SearchFolderResponse `json:"search"`
 }
 
 type AclNode struct {
@@ -79,19 +81,20 @@ type CreateFolderResponse struct {
 }
 
 type Folder struct {
-	ID       string                  `json:"id"`
-	Name     string                  `json:"name"`
-	View     FolderView              `json:"view,omitempty"`
-	Flags    zimbraCommon.StringList `json:"f,omitzero"`
-	Color    int                     `json:"color,omitzero"`
-	RGB      string                  `json:"rgb,omitempty"`
-	Url      string                  `json:"url,omitempty"`
-	ParentID string                  `json:"l"`
-	Fie      *zimbraCommon.ZBool     `json:"fie,omitempty"`
-	Sync     *zimbraCommon.ZBool     `json:"sync,omitempty"`
-	Acls     *AclNode                `json:"acl,omitempty"`
-	Size     int                     `json:"s,omitempty"`
-	Count    int                     `json:"n,omitempty"`
+	ID   string     `json:"id,omitempty"`
+	Name string     `json:"name"`
+	View FolderView `json:"view,omitempty"`
+	// Flags is a string of flag characters, e.g. "#" (checked in UI).
+	Flags    string              `json:"f,omitempty"`
+	Color    int                 `json:"color,omitzero"`
+	RGB      string              `json:"rgb,omitempty"`
+	Url      string              `json:"url,omitempty"`
+	ParentID string              `json:"l"`
+	Fie      *zimbraCommon.ZBool `json:"fie,omitempty"`
+	Sync     *zimbraCommon.ZBool `json:"sync,omitempty"`
+	Acls     *AclNode            `json:"acl,omitempty"`
+	Size     int                 `json:"s,omitempty"`
+	Count    int                 `json:"n,omitempty"`
 }
 
 type ItemActionRequest struct {
@@ -119,33 +122,13 @@ type ActionResult struct {
 }
 
 // FolderActionRequest applies an action to folders.
-//
-// The selector (ActioNode) will be replaced in a later version by a type
-// embedding ActionSelector.
 type FolderActionRequest struct {
 	Content FolderActionRequestContent `json:"FolderActionRequest"`
 }
 
 type FolderActionRequestContent struct {
-	Urn    string    `json:"_jsns"`
-	Action ActioNode `json:"action"`
-}
-
-type ActioNode struct {
-	Recursive       *zimbraCommon.ZBool     `json:"recursive,omitempty"`
-	Url             string                  `json:"url,omitempty"`
-	ExcludeFreeBusy *zimbraCommon.ZBool     `json:"excludeFreeBusy,omitempty"`
-	ZID             string                  `json:"zid,omitempty"`
-	GranteeType     string                  `json:"gt,omitempty"`
-	View            FolderView              `json:"view,omitzero"`
-	ID              string                  `json:"id,omitempty"`
-	Operation       ItemOperation           `json:"op"`
-	ParentID        string                  `json:"l,omitempty"`
-	Flags           zimbraCommon.StringList `json:"f,omitzero"`
-	Color           int8                    `json:"color,omitzero"`
-	RGB             string                  `json:"rgb,omitempty"`
-	Name            string                  `json:"name,omitempty"`
-	Tags            zimbraCommon.StringList `json:"tn,omitzero"`
+	Urn    string               `json:"_jsns"`
+	Action FolderActionSelector `json:"action"`
 }
 
 type FolderActionResponse struct {
@@ -297,4 +280,135 @@ type SearchResponse struct {
 			Size     int    `json:"s"`
 		} `json:"m"`
 	} `json:"SearchResponse"`
+}
+
+// FolderActionSelector is the action of a FolderActionRequest. It extends
+// ActionSelector with the folder-specific attributes. Build it with
+// NewFolderActionSelector or the NewFolder*Action helpers.
+type FolderActionSelector struct {
+	ActionSelector
+
+	// Recursive applies empty to the subfolders too.
+	Recursive *zimbraCommon.ZBool `json:"recursive,omitempty"`
+	// URL is the remote feed or calendar URL (url and update operations).
+	URL string `json:"url,omitempty"`
+	// ExcludeFreeBusy excludes the folder from free/busy (fb operation).
+	ExcludeFreeBusy *zimbraCommon.ZBool `json:"excludeFreeBusy,omitempty"`
+	// GranteeZID is the grantee whose grant is revoked (!grant operation).
+	GranteeZID string     `json:"zid,omitempty"`
+	View       FolderView `json:"view,omitempty"`
+	// Grant is the grant to add or update (grant operation).
+	Grant *zimbraCommon.GrantNode `json:"grant,omitempty"`
+	// RetentionPolicy is the policy to set (retentionpolicy operation).
+	RetentionPolicy *RetentionPolicy `json:"retentionPolicy,omitempty"`
+}
+
+// RetentionPolicy holds the keep and purge policies of a folder. An empty
+// list removes the corresponding policies.
+type RetentionPolicy struct {
+	Keep  *RetentionPolicyList `json:"keep,omitempty"`
+	Purge *RetentionPolicyList `json:"purge,omitempty"`
+}
+
+type RetentionPolicyList struct {
+	Policies []Policy `json:"policy,omitempty"`
+}
+
+// Policy is a retention policy. A user policy has a lifetime such as "30d";
+// a system policy is referenced by id.
+type Policy struct {
+	Type     PolicyType `json:"type"`
+	Lifetime string     `json:"lifetime,omitempty"`
+	ID       string     `json:"id,omitempty"`
+	Name     string     `json:"name,omitempty"`
+}
+
+// SearchFolderNode describes a search folder in Create/ModifySearchFolder.
+type SearchFolderNode struct {
+	ID    string `json:"id,omitempty"`
+	Name  string `json:"name,omitempty"`
+	Query string `json:"query,omitempty"`
+	// Types is a comma-separated list of item types, e.g. "message,conversation".
+	Types  string `json:"types,omitempty"`
+	SortBy string `json:"sortBy,omitempty"`
+	// ParentID is the folder the search folder is created in.
+	ParentID string `json:"l,omitempty"`
+	Flags    string `json:"f,omitempty"`
+	Color    int8   `json:"color,omitzero"`
+	RGB      string `json:"rgb,omitempty"`
+}
+
+// SearchFolderResponse is a search folder returned by the server.
+type SearchFolderResponse struct {
+	ID            string `json:"id"`
+	UUID          string `json:"uuid"`
+	Name          string `json:"name"`
+	AbsFolderPath string `json:"absFolderPath"`
+	ParentID      string `json:"l"`
+	Flags         string `json:"f"`
+	Color         int    `json:"color"`
+	RGB           string `json:"rgb"`
+	Query         string `json:"query"`
+	Types         string `json:"types"`
+	SortBy        string `json:"sortBy"`
+}
+
+type CreateSearchFolderRequest struct {
+	Content CreateSearchFolderRequestContent `json:"CreateSearchFolderRequest"`
+}
+
+type CreateSearchFolderRequestContent struct {
+	Urn    string           `json:"_jsns"`
+	Search SearchFolderNode `json:"search"`
+}
+
+type CreateSearchFolderResponse struct {
+	Content struct {
+		Search []SearchFolderResponse `json:"search"`
+	} `json:"CreateSearchFolderResponse"`
+}
+
+type GetSearchFolderRequest struct {
+	Content zimbraCommon.UrnRequestContent `json:"GetSearchFolderRequest"`
+}
+
+type GetSearchFolderResponse struct {
+	Content struct {
+		Search []SearchFolderResponse `json:"search"`
+	} `json:"GetSearchFolderResponse"`
+}
+
+type ModifySearchFolderRequest struct {
+	Content ModifySearchFolderRequestContent `json:"ModifySearchFolderRequest"`
+}
+
+type ModifySearchFolderRequestContent struct {
+	Urn    string           `json:"_jsns"`
+	Search SearchFolderNode `json:"search"`
+}
+
+type ModifySearchFolderResponse struct {
+	Content struct{} `json:"ModifySearchFolderResponse"`
+}
+
+type GetTagRequest struct {
+	Content zimbraCommon.UrnRequestContent `json:"GetTagRequest"`
+}
+
+type GetTagResponse struct {
+	Content struct {
+		Tags []TagResponse `json:"tag"`
+	} `json:"GetTagResponse"`
+}
+
+// TagResponse is a tag returned by the server.
+type TagResponse struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color int    `json:"color"`
+	RGB   string `json:"rgb"`
+	// Unread is the number of unread items with this tag.
+	Unread int `json:"u"`
+	// Count is the number of items with this tag.
+	Count int `json:"n"`
 }
