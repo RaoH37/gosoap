@@ -124,3 +124,147 @@ func (s *ZMailbox) SearchRequest(types []string, offset int, limit int, query st
 
 	return &resp, nil
 }
+
+// CreateIdentityRequest creates an identity. attrs holds the identity
+// attributes (zimbraPrefFromAddress, zimbraPrefFromDisplay...).
+func (s *ZMailbox) CreateIdentityRequest(name string, attrs map[string]any) (*zimbraAccount.CreateIdentityResponse, error) {
+	req, resp := zimbraAccount.NewCreateIdentityRequest(name, attrs)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifyIdentityRequest modifies the attributes of the identity id.
+func (s *ZMailbox) ModifyIdentityRequest(id string, attrs map[string]any) error {
+	req, resp := zimbraAccount.NewModifyIdentityRequest(id, attrs)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// DeleteIdentityRequest deletes the identity id.
+func (s *ZMailbox) DeleteIdentityRequest(id string) error {
+	req, resp := zimbraAccount.NewDeleteIdentityRequest(id)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// CreateSignatureRequest creates a signature. contentType is
+// zimbraAccount.SignatureContentText or zimbraAccount.SignatureContentHTML.
+func (s *ZMailbox) CreateSignatureRequest(name string, contentType string, content string) (*zimbraAccount.CreateSignatureResponse, error) {
+	req, resp := zimbraAccount.NewCreateSignatureRequest(name, contentType, content)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ModifySignatureRequest modifies the signature id. An empty name keeps the
+// current name; no contents keeps the current content.
+func (s *ZMailbox) ModifySignatureRequest(id string, name string, contents ...zimbraAccount.ZimbraSignatureContent) error {
+	req, resp := zimbraAccount.NewModifySignatureRequest(id, name, contents...)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// DeleteSignatureRequest deletes the signature id.
+func (s *ZMailbox) DeleteSignatureRequest(id string) error {
+	req, resp := zimbraAccount.NewDeleteSignatureRequest(id)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// ModifyPrefsRequest modifies preferences. Values are a string or a
+// []string; a name prefixed with "+" adds a value to a multi-valued
+// preference, and "-" removes one.
+func (s *ZMailbox) ModifyPrefsRequest(prefs map[string]any) error {
+	req, resp := zimbraAccount.NewModifyPrefsRequest(prefs)
+
+	return s.Connector.InvokeContext(s.context(), req, &resp)
+}
+
+// GrantRightsRequest grants rights on the account.
+func (s *ZMailbox) GrantRightsRequest(aces ...zimbraAccount.AceNode) (*zimbraAccount.GrantRightsResponse, error) {
+	req, resp := zimbraAccount.NewGrantRightsRequest(aces...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// RevokeRightsRequest revokes rights on the account.
+func (s *ZMailbox) RevokeRightsRequest(aces ...zimbraAccount.AceNode) (*zimbraAccount.RevokeRightsResponse, error) {
+	req, resp := zimbraAccount.NewRevokeRightsRequest(aces...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// AddMsgRequest adds the raw RFC 822 message content to the folder folderID.
+// options, when not nil, can set flags, tags or the date.
+func (s *ZMailbox) AddMsgRequest(folderID string, content string, options func(*zimbraMail.AddMsgRequest)) (*zimbraMail.AddMsgResponse, error) {
+	req, resp := zimbraMail.NewAddMsgRequest(folderID, content)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// CreateMountpointRequest creates, in the folder parentID, a mountpoint to
+// the folder remoteID of the account ownerZID. options, when not nil, can set
+// the color, flags, or use the owner email / folder path instead.
+func (s *ZMailbox) CreateMountpointRequest(name string, parentID string, view zimbraMail.FolderView, ownerZID string, remoteID string, options func(*zimbraMail.CreateMountpointRequest)) (*zimbraMail.CreateMountpointResponse, error) {
+	req, resp := zimbraMail.NewCreateMountpointRequest(name, parentID, view, ownerZID, remoteID)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// CreateTagRequest creates a tag. options, when not nil, can set the color.
+func (s *ZMailbox) CreateTagRequest(name string, options func(*zimbraMail.CreateTagRequest)) (*zimbraMail.CreateTagResponse, error) {
+	req, resp := zimbraMail.NewCreateTagRequest(name)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ItemActionRequest applies action to items of any type (messages,
+// contacts, tags, folders...).
+func (s *ZMailbox) ItemActionRequest(action zimbraMail.ActionSelector) (*zimbraMail.ItemActionResponse, error) {
+	req, resp := zimbraMail.NewItemActionRequest(action)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}

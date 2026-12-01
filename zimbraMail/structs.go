@@ -99,6 +99,35 @@ type ItemActionRequest struct {
 }
 
 type ItemActionRequestContent struct {
+	Urn    string         `json:"_jsns"`
+	Action ActionSelector `json:"action"`
+}
+
+type ItemActionResponse struct {
+	Content struct {
+		Action ActionResult `json:"action"`
+	} `json:"ItemActionResponse"`
+}
+
+// ActionResult is the "action" element returned by the *ActionRequest calls.
+type ActionResult struct {
+	// IDs holds the comma-separated ids of the items the action was applied to.
+	IDs string        `json:"id"`
+	Op  ItemOperation `json:"op"`
+	// NonExistentIDs holds the comma-separated ids that were not found.
+	NonExistentIDs string `json:"nei,omitempty"`
+}
+
+// FolderActionRequest applies an action to folders.
+//
+// The selector (ActioNode) will be replaced in a later version by a type
+// embedding ActionSelector.
+type FolderActionRequest struct {
+	Content FolderActionRequestContent `json:"FolderActionRequest"`
+}
+
+type FolderActionRequestContent struct {
+	Urn    string    `json:"_jsns"`
 	Action ActioNode `json:"action"`
 }
 
@@ -120,7 +149,9 @@ type ActioNode struct {
 }
 
 type FolderActionResponse struct {
-	Content struct{} `json:"FolderActioResponse"`
+	Content struct {
+		Action ActionResult `json:"action"`
+	} `json:"FolderActionResponse"`
 }
 
 type NoOpRequest struct {
@@ -140,18 +171,37 @@ type CreateMountpointRequestContent struct {
 	Link MountpointNode `json:"link"`
 }
 
+// MountpointNode describes a mountpoint (link to a folder shared by another
+// account). The owner is given by OwnerZID or OwnerName, and the shared
+// folder by RemoteID or Path.
 type MountpointNode struct {
-	Name     string     `json:"n"`
+	Name     string     `json:"name"`
+	ParentID string     `json:"l"`
 	View     FolderView `json:"view,omitzero"`
-	Owner    string     `json:"owner"`
-	RemoteID string     `json:"rid,omitzero"`
-	Color    int8       `json:"color,omitzero"`
+	// OwnerZID is the zimbraId of the owner of the shared folder.
+	OwnerZID string `json:"zid,omitempty"`
+	// OwnerName is the email of the owner of the shared folder.
+	OwnerName string `json:"owner,omitempty"`
+	// RemoteID is the id of the shared folder in the owner's mailbox.
+	RemoteID string `json:"rid,omitempty"`
+	// Path is the path of the shared folder in the owner's mailbox.
+	Path  string `json:"path,omitempty"`
+	Flags string `json:"f,omitempty"`
+	Color int8   `json:"color,omitzero"`
+	RGB   string `json:"rgb,omitempty"`
+	URL   string `json:"url,omitempty"`
 }
 
 type CreateMountpointResponse struct {
 	Content struct {
-		Link struct {
-			ID string `json:"id"`
+		Link []struct {
+			ID        string     `json:"id"`
+			Name      string     `json:"name"`
+			ParentID  string     `json:"l"`
+			View      FolderView `json:"view"`
+			OwnerZID  string     `json:"zid"`
+			OwnerName string     `json:"owner"`
+			RemoteID  string     `json:"rid"`
 		} `json:"link"`
 	} `json:"CreateMountpointResponse"`
 }
@@ -168,14 +218,16 @@ type CreateTagRequestContent struct {
 type TagNode struct {
 	Name  string `json:"name"`
 	Color int8   `json:"color,omitzero"` // 0=none, 1=blue, 2=cyan, etc.
+	RGB   string `json:"rgb,omitempty"`  // "#RRGGBB", takes precedence over Color
 }
 
 type CreateTagResponse struct {
 	Content struct {
-		Tag struct {
+		Tag []struct {
 			ID    string `json:"id"`
-			Name  string `json:"n"`
+			Name  string `json:"name"`
 			Color int    `json:"color"`
+			RGB   string `json:"rgb"`
 		} `json:"tag"`
 	} `json:"CreateTagResponse"`
 }
@@ -190,16 +242,19 @@ type AddMsgRequestContent struct {
 }
 
 type MessageNode struct {
-	ParentID string                     `json:"l"`
-	Flags    zimbraCommon.StringList    `json:"f,omitzero"`
-	Tags     zimbraCommon.StringList    `json:"tn,omitzero"`
-	Date     int64                      `json:"d,omitzero"`
-	Content  zimbraCommon.ContentString `json:"content"`
+	// ParentID is the folder the message is added to.
+	ParentID string `json:"l"`
+	// Flags is a string of flag characters, e.g. "uf" (unread, flagged).
+	Flags string                  `json:"f,omitempty"`
+	Tags  zimbraCommon.StringList `json:"tn,omitzero"`
+	// Date is the received date in milliseconds since the epoch.
+	Date    int64                      `json:"d,omitzero"`
+	Content zimbraCommon.ContentString `json:"content"`
 }
 
 type AddMsgResponse struct {
 	Content struct {
-		Message struct {
+		Message []struct {
 			ID string `json:"id"`
 		} `json:"m"`
 	} `json:"AddMsgResponse"`

@@ -1,6 +1,8 @@
 package zimbraMail
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 
 	"github.com/RaoH37/gosoap/zimbraCommon"
@@ -87,4 +89,26 @@ func (op ItemOperation) Not() ItemOperation {
 	}
 
 	return "!" + op
+}
+
+// UnmarshalJSON accepts the action result either as an object or as a
+// single-element array, as both forms are produced by Zimbra versions.
+func (r *ActionResult) UnmarshalJSON(data []byte) error {
+	type plain ActionResult
+
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		var list []plain
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return err
+		}
+
+		if len(list) > 0 {
+			*r = ActionResult(list[0])
+		}
+
+		return nil
+	}
+
+	return json.Unmarshal(trimmed, (*plain)(r))
 }
