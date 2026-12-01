@@ -57,20 +57,6 @@ func NewFolderActionRequest(action FolderActionSelector) (*FolderActionRequest, 
 	}, FolderActionResponse{}
 }
 
-func NewSearchRequest(types string, offset int, limit int, query string) (*SearchRequest, SearchResponse) {
-	content := SearchRequestContent{
-		Urn:    Urn,
-		Types:  types,
-		Offset: offset,
-		Limit:  limit,
-		Query:  query,
-	}
-
-	return &SearchRequest{
-		Content: content,
-	}, SearchResponse{}
-}
-
 // NewAddMsgRequest adds the raw RFC 822 message content to the folder
 // folderID. Flags, tags and date can be set on the returned request.
 func NewAddMsgRequest(folderID string, content string) (*AddMsgRequest, AddMsgResponse) {
