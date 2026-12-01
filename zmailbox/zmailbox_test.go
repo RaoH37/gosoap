@@ -810,3 +810,125 @@ func TestGetTagRequest(t *testing.T) {
 		t.Errorf("tag %s (%s) not found in %+v", name, id, resp.Content.Tags)
 	}
 }
+
+func TestGetMsgAndMsgAction(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	subject := testPrefix + randString(6)
+	eml := "From: unittest@example.com\r\n" +
+		"To: unittest@example.com\r\n" +
+		"Subject: " + subject + "\r\n" +
+		"MIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n" +
+		"--b1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nUnit test body\r\n" +
+		"--b1\r\nContent-Type: text/plain; name=\"notes.txt\"\r\n" +
+		"Content-Disposition: attachment; filename=\"notes.txt\"\r\n\r\nnotes\r\n" +
+		"--b1--\r\n"
+
+	added, err := zcs.AddMsgRequest(inboxFolderId, eml, nil)
+	if err != nil {
+		t.Fatalf("AddMsgRequest: %v", err)
+	}
+
+	if len(added.Content.Message) != 1 {
+		t.Fatalf("unexpected AddMsgResponse: %+v", added.Content)
+	}
+
+	id := added.Content.Message[0].ID
+
+	t.Cleanup(func() {
+		if _, err := zcs.MsgActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, id)); err != nil {
+			t.Errorf("cleanup message: %v", err)
+		}
+	})
+
+	resp, err := zcs.GetMsgRequest(id, nil)
+	if err != nil {
+		t.Fatalf("GetMsgRequest: %v", err)
+	}
+
+	if len(resp.Content.Messages) != 1 {
+		t.Fatalf("unexpected GetMsgResponse: %+v", resp.Content)
+	}
+
+	msg := resp.Content.Messages[0]
+
+	if string(msg.Subject) != subject {
+		t.Errorf("subject = %q, want %q", msg.Subject, subject)
+	}
+
+	if !strings.Contains(msg.TextBody(), "Unit test body") {
+		t.Errorf("text body = %q", msg.TextBody())
+	}
+
+	if attachments := msg.Attachments(); len(attachments) != 1 || attachments[0].Filename != "notes.txt" {
+		t.Errorf("attachments = %+v", attachments)
+	}
+
+	for _, action := range []zimbraMail.ActionSelector{
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationRead, id),
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationFlag, id),
+		zimbraMail.NewActionSelector(zimbraMail.ItemOperationUpdate, id).WithFlags(""),
+	} {
+		if _, err := zcs.MsgActionRequest(action); err != nil {
+			t.Fatalf("MsgActionRequest %s: %v", action.Op, err)
+		}
+	}
+
+	after, err := zcs.GetMsgRequest(id, nil)
+	if err != nil {
+		t.Fatalf("GetMsgRequest: %v", err)
+	}
+
+	if flags := after.Content.Messages[0].Flags; strings.ContainsAny(flags, "fu") {
+		t.Errorf("flags = %q, expected neither flagged nor unread", flags)
+	}
+}
+
+func TestSendMsgToSelf(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	info, err := zcs.GetInfoRequest(zimbraCommon.StringList{}, zimbraAccount.InfoSectionList{zimbraAccount.InfoSectionAttrs})
+	if err != nil {
+		t.Fatalf("GetInfoRequest: %v", err)
+	}
+
+	subject := testPrefix + randString(6)
+	msg := zimbraMail.NewMsgToSend(subject, "Unit test body", "<p>Unit test body</p>",
+		zimbraMail.EmailAddress{Type: zimbraMail.EmailAddressTo, Address: info.Content.Name})
+
+	_, err = zcs.SendMsgRequest(msg, func(req *zimbraMail.SendMsgRequest) {
+		noSave := zimbraCommon.ZBool(true)
+		req.Content.NoSave = &noSave
+	})
+	if err != nil {
+		t.Fatalf("SendMsgRequest: %v", err)
+	}
+
+	// Delivery is asynchronous: wait for the message to reach the inbox.
+	var ids []string
+
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		search, err := zcs.SearchRequest([]string{"message"}, 0, 10, `subject:"`+subject+`"`)
+		if err != nil {
+			t.Fatalf("SearchRequest: %v", err)
+		}
+
+		ids = ids[:0]
+		for _, m := range search.Content.Messages {
+			ids = append(ids, m.ID)
+		}
+
+		if len(ids) > 0 {
+			break
+		}
+	}
+
+	if len(ids) == 0 {
+		t.Fatalf("message %q not delivered within 30s", subject)
+	}
+
+	if _, err := zcs.MsgActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, ids...)); err != nil {
+		t.Errorf("cleanup messages: %v", err)
+	}
+}

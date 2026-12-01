@@ -90,3 +90,24 @@ const (
 	GranteeZIDAuthUsers = "00000000-0000-0000-0000-000000000000"
 	GranteeZIDPublic    = "99999999-9999-9999-9999-999999999999"
 )
+
+// EmailAddressType is the role of an address in a message ("t" attribute).
+type EmailAddressType string
+
+const (
+	EmailAddressFrom        EmailAddressType = "f"
+	EmailAddressTo          EmailAddressType = "t"
+	EmailAddressCc          EmailAddressType = "c"
+	EmailAddressBcc         EmailAddressType = "b"
+	EmailAddressReplyTo     EmailAddressType = "r"
+	EmailAddressSender      EmailAddressType = "s"
+	EmailAddressReadReceipt EmailAddressType = "n"
+)
+
+// MIME types of message parts.
+const (
+	ContentTypeText        = "text/plain"
+	ContentTypeHTML        = "text/html"
+	ContentTypeAlternative = "multipart/alternative"
+	ContentTypeMixed       = "multipart/mixed"
+)

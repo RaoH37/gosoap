@@ -412,3 +412,168 @@ type TagResponse struct {
 	// Count is the number of items with this tag.
 	Count int `json:"n"`
 }
+
+// EmailAddress is an address of a message ("e" element).
+type EmailAddress struct {
+	Type    EmailAddressType `json:"t"`
+	Address string           `json:"a"`
+	// Personal is the display name, e.g. "John Doe".
+	Personal string `json:"p,omitempty"`
+	// Display is the short display name computed by the server (responses only).
+	Display string `json:"d,omitempty"`
+}
+
+// MimePart is a MIME part of a message returned by the server.
+type MimePart struct {
+	// Part is the part name, e.g. "1" or "2.1", used to download it.
+	Part               string `json:"part"`
+	ContentType        string `json:"ct"`
+	Size               int64  `json:"s"`
+	ContentDisposition string `json:"cd"`
+	Filename           string `json:"filename"`
+	ContentID          string `json:"ci"`
+	// Body is true for the part(s) the server considers the message body.
+	Body zimbraCommon.ZBool `json:"body"`
+	// Content is the text of a body part, when requested.
+	Content zimbraCommon.TextContent `json:"content"`
+	Parts   []MimePart               `json:"mp"`
+}
+
+// MessageInfo is a message returned by GetMsgRequest.
+type MessageInfo struct {
+	ID             string `json:"id"`
+	FolderID       string `json:"l"`
+	ConversationID string `json:"cid"`
+	// Flags is a string of flag characters, e.g. "ua" (unread, attachment).
+	Flags    string `json:"f"`
+	TagNames string `json:"tn"`
+	// Date is the received date in milliseconds since the epoch.
+	Date int64 `json:"d"`
+	Size int64 `json:"s"`
+	// Subject and Fragment (beginning of the body).
+	Subject  zimbraCommon.TextContent `json:"su"`
+	Fragment zimbraCommon.TextContent `json:"fr"`
+	// MessageID is the Message-ID header.
+	MessageID    zimbraCommon.TextContent `json:"mid"`
+	IdentityID   string                   `json:"idnt"`
+	AutoSendTime int64                    `json:"autoSendTime"`
+	Emails       []EmailAddress           `json:"e"`
+	Parts        []MimePart               `json:"mp"`
+}
+
+type GetMsgRequest struct {
+	Content GetMsgRequestContent `json:"GetMsgRequest"`
+}
+
+type GetMsgRequestContent struct {
+	Urn     string        `json:"_jsns"`
+	Message GetMsgOptions `json:"m"`
+}
+
+// GetMsgOptions selects the message and what is returned about it.
+type GetMsgOptions struct {
+	ID string `json:"id"`
+	// HTML returns the HTML body (defanged) when there is one.
+	HTML *zimbraCommon.ZBool `json:"html,omitempty"`
+	// Read marks the message as read.
+	Read *zimbraCommon.ZBool `json:"read,omitempty"`
+	// Raw returns the raw RFC 822 content instead of the parsed parts.
+	Raw *zimbraCommon.ZBool `json:"raw,omitempty"`
+	// MaxLength truncates the inlined body content to this many bytes.
+	MaxLength int `json:"max,omitempty"`
+	// Part returns only this MIME part.
+	Part string `json:"part,omitempty"`
+	// Headers requests additional headers by name.
+	Headers []AttributeName `json:"header,omitempty"`
+}
+
+// AttributeName names a header or attribute to return ({"n": name}).
+type AttributeName struct {
+	Name string `json:"n"`
+}
+
+type GetMsgResponse struct {
+	Content struct {
+		Messages []MessageInfo `json:"m"`
+	} `json:"GetMsgResponse"`
+}
+
+type MsgActionRequest struct {
+	Content MsgActionRequestContent `json:"MsgActionRequest"`
+}
+
+type MsgActionRequestContent struct {
+	Urn    string         `json:"_jsns"`
+	Action ActionSelector `json:"action"`
+}
+
+type MsgActionResponse struct {
+	Content struct {
+		Action ActionResult `json:"action"`
+	} `json:"MsgActionResponse"`
+}
+
+type SendMsgRequest struct {
+	Content SendMsgRequestContent `json:"SendMsgRequest"`
+}
+
+type SendMsgRequestContent struct {
+	Urn     string    `json:"_jsns"`
+	Message MsgToSend `json:"m"`
+	// NoSave does not save a copy in the Sent folder.
+	NoSave *zimbraCommon.ZBool `json:"noSave,omitempty"`
+}
+
+// MsgToSend is the message composed by SendMsgRequest. Build it with
+// NewMsgToSend.
+type MsgToSend struct {
+	// DraftID is the id of a draft to delete once the message is sent.
+	DraftID string                      `json:"did,omitempty"`
+	Emails  []EmailAddress              `json:"e,omitempty"`
+	Subject *zimbraCommon.ContentString `json:"su,omitempty"`
+	Parts   []MimePartToSend            `json:"mp,omitempty"`
+	Attach  *AttachmentsToSend          `json:"attach,omitempty"`
+	// IdentityID is the identity used to send the message.
+	IdentityID string `json:"idnt,omitempty"`
+	// OrigID and ReplyType ("r" reply, "w" forward) link the message to the
+	// one it answers.
+	OrigID    string `json:"origid,omitempty"`
+	ReplyType string `json:"rt,omitempty"`
+}
+
+// MimePartToSend is a MIME part of a message to send.
+type MimePartToSend struct {
+	ContentType string                      `json:"ct"`
+	Content     *zimbraCommon.ContentString `json:"content,omitempty"`
+	Parts       []MimePartToSend            `json:"mp,omitempty"`
+}
+
+// AttachmentsToSend lists the attachments of a message to send.
+type AttachmentsToSend struct {
+	// UploadIDs is a comma-separated list of ids returned by the upload servlet.
+	UploadIDs string `json:"aid,omitempty"`
+	// Parts are parts of existing messages.
+	Parts []MessagePartRef `json:"mp,omitempty"`
+	// Messages are existing messages attached as message/rfc822.
+	Messages []MessageRef `json:"m,omitempty"`
+}
+
+// MessagePartRef references a MIME part of an existing message.
+type MessagePartRef struct {
+	MessageID string `json:"mid"`
+	Part      string `json:"part"`
+}
+
+// MessageRef references an existing message.
+type MessageRef struct {
+	ID string `json:"id"`
+}
+
+type SendMsgResponse struct {
+	Content struct {
+		// Messages holds the saved copy in the Sent folder, unless NoSave.
+		Messages []struct {
+			ID string `json:"id"`
+		} `json:"m"`
+	} `json:"SendMsgResponse"`
+}

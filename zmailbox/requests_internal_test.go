@@ -540,3 +540,104 @@ func TestCreateFolderRequestFlags(t *testing.T) {
 
 	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","folder":{"name":"Checked","view":"message","f":"#","l":"1"}}`)
 }
+
+func TestGetMsgRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetMsgRequest", `{"m":[{"id":"300","su":"Report","mp":[{"part":"1","ct":"text/plain","body":true,"content":"Hi"}]}]}`)
+
+	resp, err := zm.GetMsgRequest("300", nil)
+	if err != nil {
+		t.Fatalf("GetMsgRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","m":{"id":"300","html":1}}`)
+
+	if len(resp.Content.Messages) != 1 || resp.Content.Messages[0].TextBody() != "Hi" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestGetMsgRequestOptions(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetMsgRequest", `{"m":[{"id":"300"}]}`)
+
+	_, err := zm.GetMsgRequest("300", func(req *zimbraMail.GetMsgRequest) {
+		read := zimbraCommon.ZBool(true)
+		req.Content.Message.Read = &read
+		req.Content.Message.MaxLength = 1024
+		req.Content.Message.Headers = []zimbraMail.AttributeName{{Name: "List-Id"}}
+	})
+	if err != nil {
+		t.Fatalf("GetMsgRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t,
+		`{"_jsns":"urn:zimbraMail","m":{"id":"300","html":1,"read":1,"max":1024,"header":[{"n":"List-Id"}]}}`)
+}
+
+func TestMsgActionRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("MsgActionRequest", `{"action":{"id":"300,301","op":"spam"}}`)
+
+	resp, err := zm.MsgActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationSpam, "300", "301"))
+	if err != nil {
+		t.Fatalf("MsgActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","action":{"op":"spam","id":"300,301"}}`)
+
+	if resp.Content.Action.IDs != "300,301" {
+		t.Errorf("unexpected response: %+v", resp.Content.Action)
+	}
+}
+
+func TestSendMsgRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SendMsgRequest", `{"m":[{"id":"700"}]}`)
+
+	msg := zimbraMail.NewMsgToSend("Hello", "Hi", "",
+		zimbraMail.EmailAddress{Type: zimbraMail.EmailAddressTo, Address: "a@example.com"})
+	msg.Attach = &zimbraMail.AttachmentsToSend{
+		Parts: []zimbraMail.MessagePartRef{{MessageID: "300", Part: "2"}},
+	}
+
+	resp, err := zm.SendMsgRequest(msg, nil)
+	if err != nil {
+		t.Fatalf("SendMsgRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","m":{
+		"e":[{"t":"t","a":"a@example.com"}],
+		"su":{"_content":"Hello"},
+		"mp":[{"ct":"text/plain","content":{"_content":"Hi"}}],
+		"attach":{"mp":[{"mid":"300","part":"2"}]}}}`)
+
+	if len(resp.Content.Messages) != 1 || resp.Content.Messages[0].ID != "700" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestSendMsgRequestNoSave(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SendMsgRequest", `{}`)
+
+	msg := zimbraMail.NewMsgToSend("Hello", "Hi", "",
+		zimbraMail.EmailAddress{Type: zimbraMail.EmailAddressTo, Address: "a@example.com"})
+
+	_, err := zm.SendMsgRequest(msg, func(req *zimbraMail.SendMsgRequest) {
+		noSave := zimbraCommon.ZBool(true)
+		req.Content.NoSave = &noSave
+	})
+	if err != nil {
+		t.Fatalf("SendMsgRequest: %v", err)
+	}
+
+	var body struct {
+		NoSave int `json:"noSave"`
+	}
+	srv.LastCall(t).Decode(t, &body)
+
+	if body.NoSave != 1 {
+		t.Errorf("noSave = %d, want 1", body.NoSave)
+	}
+}

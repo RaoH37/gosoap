@@ -154,3 +154,59 @@ func NewGetTagRequest() (*GetTagRequest, GetTagResponse) {
 		Content: zimbraCommon.UrnRequestContent{Urn: Urn},
 	}, GetTagResponse{}
 }
+
+// NewGetMsgRequest returns the message id, with its HTML body when there is
+// one (as zm-ruby-client does). Other options can be set on the returned
+// request.
+func NewGetMsgRequest(id string) (*GetMsgRequest, GetMsgResponse) {
+	html := zimbraCommon.ZBool(true)
+
+	return &GetMsgRequest{
+		Content: GetMsgRequestContent{
+			Urn:     Urn,
+			Message: GetMsgOptions{ID: id, HTML: &html},
+		},
+	}, GetMsgResponse{}
+}
+
+// NewMsgActionRequest applies action to messages.
+func NewMsgActionRequest(action ActionSelector) (*MsgActionRequest, MsgActionResponse) {
+	return &MsgActionRequest{
+		Content: MsgActionRequestContent{Urn: Urn, Action: action},
+	}, MsgActionResponse{}
+}
+
+// NewSendMsgRequest sends msg, keeping a copy in the Sent folder.
+func NewSendMsgRequest(msg MsgToSend) (*SendMsgRequest, SendMsgResponse) {
+	return &SendMsgRequest{
+		Content: SendMsgRequestContent{Urn: Urn, Message: msg},
+	}, SendMsgResponse{}
+}
+
+// NewMsgToSend composes a message. The body is text, HTML, or both as a
+// multipart/alternative; an empty body part is left out.
+func NewMsgToSend(subject string, text string, html string, emails ...EmailAddress) MsgToSend {
+	msg := MsgToSend{
+		Emails:  emails,
+		Subject: &zimbraCommon.ContentString{Content: subject},
+	}
+
+	var parts []MimePartToSend
+
+	if text != "" {
+		parts = append(parts, MimePartToSend{ContentType: ContentTypeText, Content: &zimbraCommon.ContentString{Content: text}})
+	}
+
+	if html != "" {
+		parts = append(parts, MimePartToSend{ContentType: ContentTypeHTML, Content: &zimbraCommon.ContentString{Content: html}})
+	}
+
+	switch len(parts) {
+	case 1:
+		msg.Parts = parts
+	case 2:
+		msg.Parts = []MimePartToSend{{ContentType: ContentTypeAlternative, Parts: parts}}
+	}
+
+	return msg
+}
