@@ -287,3 +287,148 @@ func TestItemActionRequestArrayResult(t *testing.T) {
 		t.Errorf("unexpected response: %+v", resp.Content.Action)
 	}
 }
+
+func TestGetAccountInfoRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetAccountInfoRequest", `{"name":[{"_content":"user@example.com"}],`+
+		`"_attrs":{"zimbraId":"zid-1","zimbraMailHost":"mbx1.example.com"},`+
+		`"soapURL":[{"_content":"https://mbx1.example.com/service/soap/"}],"publicURL":"https://mail.example.com"}`)
+
+	resp, err := zm.GetAccountInfoRequest("", "user@example.com")
+	if err != nil {
+		t.Fatalf("GetAccountInfoRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount","account":{"by":"name","_content":"user@example.com"}}`)
+
+	c := resp.Content
+	if c.Name != "user@example.com" || c.Attrs["zimbraMailHost"] != "mbx1.example.com" ||
+		c.SoapURL != "https://mbx1.example.com/service/soap/" || c.PublicURL != "https://mail.example.com" {
+		t.Errorf("unexpected response: %+v", c)
+	}
+}
+
+func TestGetPrefsRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetPrefsRequest", `{"_attrs":{"zimbraPrefLocale":"fr",`+
+		`"zimbraPrefMailForwardingAddress":["a@example.com","b@example.com"]}}`)
+
+	resp, err := zm.GetPrefsRequest("zimbraPrefLocale", "zimbraPrefMailForwardingAddress")
+	if err != nil {
+		t.Fatalf("GetPrefsRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t,
+		`{"_jsns":"urn:zimbraAccount","pref":[{"name":"zimbraPrefLocale"},{"name":"zimbraPrefMailForwardingAddress"}]}`)
+
+	if got := resp.Content.Values("zimbraPrefLocale"); len(got) != 1 || got[0] != "fr" {
+		t.Errorf("Values(zimbraPrefLocale) = %v", got)
+	}
+
+	if got := resp.Content.Values("zimbraPrefMailForwardingAddress"); len(got) != 2 || got[1] != "b@example.com" {
+		t.Errorf("Values(zimbraPrefMailForwardingAddress) = %v", got)
+	}
+
+	if got := resp.Content.Values("unknown"); got != nil {
+		t.Errorf("Values(unknown) = %v, want nil", got)
+	}
+}
+
+func TestGetPrefsRequestAll(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetPrefsRequest", `{"_attrs":{}}`)
+
+	if _, err := zm.GetPrefsRequest(); err != nil {
+		t.Fatalf("GetPrefsRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount"}`)
+}
+
+func TestGetRightsRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetRightsRequest", `{"ace":[{"right":"sendAs","gt":"usr","zid":"zid-2","d":"other@example.com"}]}`)
+
+	resp, err := zm.GetRightsRequest("sendAs", "sendOnBehalfOf")
+	if err != nil {
+		t.Fatalf("GetRightsRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount","ace":[{"right":"sendAs"},{"right":"sendOnBehalfOf"}]}`)
+
+	if len(resp.Content.Rights) != 1 || resp.Content.Rights[0].GranteeName != "other@example.com" {
+		t.Errorf("unexpected response: %+v", resp.Content)
+	}
+}
+
+func TestGetShareInfoRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetShareInfoRequest", `{"share":[{"ownerId":"zid-2","ownerEmail":"owner@example.com",`+
+		`"folderId":257,"folderPath":"/Shared","view":"message","rights":"r","granteeType":"usr","mid":"400"}]}`)
+
+	resp, err := zm.GetShareInfoRequest("owner@example.com", false)
+	if err != nil {
+		t.Fatalf("GetShareInfoRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t,
+		`{"_jsns":"urn:zimbraAccount","includeSelf":0,"owner":{"by":"name","_content":"owner@example.com"}}`)
+
+	if len(resp.Content.Shares) != 1 {
+		t.Fatalf("unexpected response: %+v", resp.Content)
+	}
+
+	share := resp.Content.Shares[0]
+	if share.FolderID != "257" || share.MountpointID != "400" || share.OwnerEmail != "owner@example.com" {
+		t.Errorf("unexpected share: %+v", share)
+	}
+}
+
+func TestGetShareInfoRequestAllOwners(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetShareInfoRequest", `{}`)
+
+	resp, err := zm.GetShareInfoRequest("", true)
+	if err != nil {
+		t.Fatalf("GetShareInfoRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount","includeSelf":1}`)
+
+	if len(resp.Content.Shares) != 0 {
+		t.Errorf("expected no share, got %+v", resp.Content.Shares)
+	}
+}
+
+func TestDistributionListActionRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("DistributionListActionRequest", `{}`)
+
+	action := zimbraAccount.NewDistributionListOwnersAction(zimbraAccount.DistributionListAddOwners,
+		"a@example.com", "b@example.com")
+
+	if err := zm.DistributionListActionRequest("dl-1", "", action); err != nil {
+		t.Fatalf("DistributionListActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount","dl":{"by":"id","_content":"dl-1"},`+
+		`"action":{"op":"addOwners","owner":[`+
+		`{"type":"usr","by":"name","_content":"a@example.com"},{"type":"usr","by":"name","_content":"b@example.com"}]}}`)
+}
+
+func TestDistributionListActionRequestRename(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("DistributionListActionRequest", `{}`)
+
+	action := zimbraAccount.DistributionListActionNode{
+		Op:      zimbraAccount.DistributionListRename,
+		NewName: &zimbraCommon.ContentString{Content: "new@example.com"},
+	}
+
+	if err := zm.DistributionListActionRequest("", "old@example.com", action); err != nil {
+		t.Fatalf("DistributionListActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraAccount","dl":{"by":"name","_content":"old@example.com"},`+
+		`"action":{"op":"rename","newName":{"_content":"new@example.com"}}}`)
+}

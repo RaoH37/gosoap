@@ -3,6 +3,7 @@ package zadmin
 import (
 	"testing"
 
+	"github.com/RaoH37/gosoap/zimbraAccount"
 	"github.com/RaoH37/gosoap/zimbraAdmin"
 	"github.com/RaoH37/gosoap/zimbraCommon"
 )
@@ -132,4 +133,24 @@ func TestGetDistributionListMembershipRequest(t *testing.T) {
 	if len(resp.Content.DistributionLists) != 1 || resp.Content.DistributionLists[0].Name != "all@example.com" {
 		t.Errorf("unexpected response: %+v", resp.Content)
 	}
+}
+
+func TestDistributionListActionRequest(t *testing.T) {
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("DistributionListActionRequest", `{}`)
+
+	action := zimbraAccount.NewDistributionListOwnersAction(zimbraAccount.DistributionListRemoveOwners, "a@example.com")
+
+	if err := zcs.DistributionListActionRequest("dl-1", "", action); err != nil {
+		t.Fatalf("DistributionListActionRequest: %v", err)
+	}
+
+	call := srv.LastCall(t)
+
+	if call.Path != "/service/admin/soap/DistributionListActionRequest" {
+		t.Errorf("path = %q, want the admin endpoint", call.Path)
+	}
+
+	call.AssertBody(t, `{"_jsns":"urn:zimbraAccount","dl":{"by":"id","_content":"dl-1"},`+
+		`"action":{"op":"removeOwners","owner":[{"type":"usr","by":"name","_content":"a@example.com"}]}}`)
 }

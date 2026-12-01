@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/rand"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -537,5 +538,129 @@ func TestTagAndMessageActions(t *testing.T) {
 
 	if len(search.Content.Messages) != 1 || search.Content.Messages[0].ID != msgID {
 		t.Errorf("expected message %s tagged %q, got %+v", msgID, tagName, search.Content.Messages)
+	}
+}
+
+func TestGetAccountInfoRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	info, err := zcs.GetInfoRequest(zimbraCommon.StringList{}, zimbraAccount.InfoSectionList{zimbraAccount.InfoSectionAttrs})
+	if err != nil {
+		t.Fatalf("GetInfoRequest: %v", err)
+	}
+
+	resp, err := zcs.GetAccountInfoRequest("", info.Content.Name)
+	if err != nil {
+		t.Fatalf("GetAccountInfoRequest: %v", err)
+	}
+
+	if !strings.EqualFold(string(resp.Content.Name), info.Content.Name) {
+		t.Errorf("name = %q, want %q", resp.Content.Name, info.Content.Name)
+	}
+
+	if resp.Content.Attrs["zimbraMailHost"] == nil {
+		t.Errorf("zimbraMailHost is missing: %v", resp.Content.Attrs)
+	}
+
+	t.Logf("%s on %v (%s)", resp.Content.Name, resp.Content.Attrs["zimbraMailHost"], resp.Content.SoapURL)
+}
+
+func TestGetPrefsRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	all, err := zcs.GetPrefsRequest()
+	if err != nil {
+		t.Fatalf("GetPrefsRequest: %v", err)
+	}
+
+	if len(all.Content.Prefs) == 0 {
+		t.Fatalf("no preference returned")
+	}
+
+	one, err := zcs.GetPrefsRequest("zimbraPrefMailItemsPerPage")
+	if err != nil {
+		t.Fatalf("GetPrefsRequest: %v", err)
+	}
+
+	if len(one.Content.Prefs) != 1 || len(one.Content.Values("zimbraPrefMailItemsPerPage")) != 1 {
+		t.Errorf("expected only zimbraPrefMailItemsPerPage, got %v", one.Content.Prefs)
+	}
+
+	t.Logf("%d preferences", len(all.Content.Prefs))
+}
+
+func TestModifyPrefsRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	const pref = "zimbraPrefMailItemsPerPage"
+
+	before, err := zcs.GetPrefsRequest(pref)
+	if err != nil {
+		t.Fatalf("GetPrefsRequest: %v", err)
+	}
+
+	values := before.Content.Values(pref)
+	if len(values) != 1 {
+		t.Fatalf("unexpected %s: %v", pref, values)
+	}
+
+	original := values[0]
+
+	t.Cleanup(func() {
+		if err := zcs.ModifyPrefsRequest(map[string]any{pref: original}); err != nil {
+			t.Errorf("cleanup %s: %v", pref, err)
+		}
+	})
+
+	changed := "50"
+	if original == changed {
+		changed = "25"
+	}
+
+	if err := zcs.ModifyPrefsRequest(map[string]any{pref: changed}); err != nil {
+		t.Fatalf("ModifyPrefsRequest: %v", err)
+	}
+
+	after, err := zcs.GetPrefsRequest(pref)
+	if err != nil {
+		t.Fatalf("GetPrefsRequest: %v", err)
+	}
+
+	if got := after.Content.Values(pref); len(got) != 1 || got[0] != changed {
+		t.Errorf("%s = %v, want %q", pref, got, changed)
+	}
+}
+
+func TestGetRightsRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	resp, err := zcs.GetRightsRequest()
+	if err != nil {
+		t.Fatalf("GetRightsRequest: %v", err)
+	}
+
+	for _, ace := range resp.Content.Rights {
+		if ace.Right == "" || ace.GranteeType == "" {
+			t.Errorf("incomplete ACE: %+v", ace)
+		}
+
+		t.Logf("%s granted to %s %s", ace.Right, ace.GranteeType, ace.GranteeName)
+	}
+}
+
+func TestGetShareInfoRequest(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	resp, err := zcs.GetShareInfoRequest("", false)
+	if err != nil {
+		t.Fatalf("GetShareInfoRequest: %v", err)
+	}
+
+	for _, share := range resp.Content.Shares {
+		if share.OwnerID == "" || share.FolderID == "" {
+			t.Errorf("incomplete share: %+v", share)
+		}
+
+		t.Logf("%s:%s (%s)", share.OwnerEmail, share.FolderPath, share.Rights)
 	}
 }

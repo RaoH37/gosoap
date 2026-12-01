@@ -173,3 +173,70 @@ func NewRevokeRightsRequest(aces ...AceNode) (*RevokeRightsRequest, RevokeRights
 		Content: RevokeRightsContent{Urn: Urn, Rights: aces},
 	}, RevokeRightsResponse{}
 }
+
+// NewGetAccountInfoRequest returns the main attributes and URLs of an account.
+func NewGetAccountInfoRequest(by zimbraCommon.ByNode) (*GetAccountInfoRequest, GetAccountInfoResponse) {
+	return &GetAccountInfoRequest{
+		Content: GetAccountInfoRequestContent{Urn: Urn, Account: by},
+	}, GetAccountInfoResponse{}
+}
+
+// NewGetPrefsRequest returns the given preferences, or all of them when
+// names is empty.
+func NewGetPrefsRequest(names ...string) (*GetPrefsRequest, GetPrefsResponse) {
+	content := GetPrefsRequestContent{Urn: Urn}
+
+	for _, name := range names {
+		content.Prefs = append(content.Prefs, zimbraCommon.NameNode{Name: name})
+	}
+
+	return &GetPrefsRequest{Content: content}, GetPrefsResponse{}
+}
+
+// NewGetRightsRequest returns the ACEs of the given rights, or all of them
+// when rights is empty.
+func NewGetRightsRequest(rights ...string) (*GetRightsRequest, GetRightsResponse) {
+	content := GetRightsRequestContent{Urn: Urn}
+
+	for _, right := range rights {
+		content.Rights = append(content.Rights, RightNode{Right: right})
+	}
+
+	return &GetRightsRequest{Content: content}, GetRightsResponse{}
+}
+
+// NewGetShareInfoRequest returns the folders shared with the account, only
+// those of ownerName when it is not empty.
+func NewGetShareInfoRequest(ownerName string, includeSelf bool) (*GetShareInfoRequest, GetShareInfoResponse) {
+	content := GetShareInfoRequestContent{Urn: Urn, IncludeSelf: zimbraCommon.ZBool(includeSelf)}
+
+	if ownerName != "" {
+		owner := zimbraCommon.NewByNode(zimbraCommon.NAME, ownerName)
+		content.Owner = &owner
+	}
+
+	return &GetShareInfoRequest{Content: content}, GetShareInfoResponse{}
+}
+
+// NewDistributionListActionRequest applies action to a distribution list.
+func NewDistributionListActionRequest(by zimbraCommon.ByNode, action DistributionListActionNode) (*DistributionListActionRequest, DistributionListActionResponse) {
+	return &DistributionListActionRequest{
+		Content: DistributionListActionRequestContent{Urn: Urn, DistributionList: by, Action: action},
+	}, DistributionListActionResponse{}
+}
+
+// NewDistributionListOwnersAction returns an action adding, removing or
+// setting the owners of a distribution list, given by email.
+func NewDistributionListOwnersAction(op DistributionListOperation, emails ...string) DistributionListActionNode {
+	action := DistributionListActionNode{Op: op}
+
+	for _, email := range emails {
+		action.Owners = append(action.Owners, DistributionListGrantee{
+			Type:  AceGranteeUser,
+			By:    zimbraCommon.NAME,
+			Value: email,
+		})
+	}
+
+	return action
+}

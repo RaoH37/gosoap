@@ -57,3 +57,17 @@ const (
 	SignatureContentText = "text/plain"
 	SignatureContentHTML = "text/html"
 )
+
+// DistributionListOperation is the "op" of a DistributionListActionRequest.
+type DistributionListOperation string
+
+const (
+	DistributionListAddOwners     DistributionListOperation = "addOwners"
+	DistributionListRemoveOwners  DistributionListOperation = "removeOwners"
+	DistributionListSetOwners     DistributionListOperation = "setOwners"
+	DistributionListAddMembers    DistributionListOperation = "addMembers"
+	DistributionListRemoveMembers DistributionListOperation = "removeMembers"
+	DistributionListModify        DistributionListOperation = "modify"
+	DistributionListRename        DistributionListOperation = "rename"
+	DistributionListDelete        DistributionListOperation = "delete"
+)
