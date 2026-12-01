@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -304,4 +305,63 @@ func TestConcurrentHeaderUpdate(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+func TestFaultAccessors(t *testing.T) {
+	const fault = `{"Body":{"Fault":{"Code":{"Value":"soap:Sender"},` +
+		`"Reason":{"Text":"no such account: foo@example.com"},` +
+		`"Detail":{"Error":{"Code":"account.NO_SUCH_ACCOUNT","Trace":"qtp-1:abc","_jsns":"urn:zimbra"}}}}}`
+
+	srv, _ := newServer(t, http.StatusInternalServerError, fault)
+
+	c := zimbraConnector.NewConnector(srv.URL, false, "", false, 5*time.Second)
+
+	err := c.Invoke(newRequest(), nil)
+
+	var soapFault *zimbraConnector.Fault
+	if !errors.As(err, &soapFault) {
+		t.Fatalf("error %T is not a *Fault: %v", err, err)
+	}
+
+	if got := soapFault.Code(); got != "account.NO_SUCH_ACCOUNT" {
+		t.Errorf("Code() = %q, want %q", got, "account.NO_SUCH_ACCOUNT")
+	}
+
+	if got := soapFault.Trace(); got != "qtp-1:abc" {
+		t.Errorf("Trace() = %q, want %q", got, "qtp-1:abc")
+	}
+
+	if got := soapFault.SoapCode(); got != "soap:Sender" {
+		t.Errorf("SoapCode() = %q, want %q", got, "soap:Sender")
+	}
+
+	wrapped := fmt.Errorf("get account: %w", err)
+
+	if got := zimbraConnector.FaultCode(wrapped); got != "account.NO_SUCH_ACCOUNT" {
+		t.Errorf("FaultCode(wrapped) = %q, want %q", got, "account.NO_SUCH_ACCOUNT")
+	}
+
+	if !zimbraConnector.IsFault(wrapped, "account.NO_SUCH_ACCOUNT") {
+		t.Error("IsFault(wrapped, account.NO_SUCH_ACCOUNT) = false, want true")
+	}
+
+	if zimbraConnector.IsFault(wrapped, "service.PERM_DENIED") {
+		t.Error("IsFault(wrapped, service.PERM_DENIED) = true, want false")
+	}
+}
+
+func TestFaultAccessorsWithoutDetail(t *testing.T) {
+	f := &zimbraConnector.Fault{}
+
+	if f.Code() != "" || f.Trace() != "" || f.SoapCode() != "" {
+		t.Errorf("empty fault should have empty accessors, got %q %q %q", f.Code(), f.Trace(), f.SoapCode())
+	}
+
+	if zimbraConnector.FaultCode(errors.New("plain")) != "" {
+		t.Error("FaultCode of a non-fault error should be empty")
+	}
+
+	if zimbraConnector.IsFault(f, "") {
+		t.Error("IsFault with an empty code should be false")
+	}
 }
