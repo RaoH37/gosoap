@@ -21,6 +21,11 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 | Types partagés | `zimbraCommon` | Nœuds communs (`ByNode`, `AttrsNode`, `ZBool`…), `Token` |
 | Requêtes/réponses | `zimbraAdmin`, `zimbraAccount`, `zimbraMail` | Structs et builders `NewXxxRequest()` par namespace (`urn:zimbraAdmin`, `urn:zimbraAccount`, `urn:zimbraMail`) |
 | Clients | `zadmin` (admin, port 7071), `zmailbox` (utilisateur) | Méthodes publiques `XxxRequest(...)` |
+| Interne | `internal/session`, `internal/testutil` | État d'authentification partagé ; faux serveur SOAP pour les tests |
+
+- Création des clients : `zadmin.NewZAdmin(url, login, password, opts...)` et `zmailbox.New(url, opts...)`. `NewZMailbox` est déprécié.
+- Erreurs : un `*zimbraConnector.Fault` expose le code Zimbra (`Code()`, ex. `account.NO_SUCH_ACCOUNT`). Côté appelant, utiliser `zimbraConnector.FaultCode(err)` ou `IsFault(err, code)`.
+- Actions mail (`ItemAction`, `MsgAction`, `FolderAction`…) : réutilise `zimbraMail.ActionSelector`, en l'embarquant dans le sélecteur propre à la requête. Les opérations négatives s'écrivent `op.Not()` (`!read`).
 
 ### Ajouter un appel SOAP
 
@@ -28,7 +33,9 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
    **Le nom du type Go doit être exactement le nom de la requête Zimbra** : `getSoapRequestName` le déduit par réflexion. La balise JSON du champ `Content` doit porter le même nom.
 2. Dans `builder.go`, ajoute `NewXxxRequest(...) (*XxxRequest, XxxResponse)`, qui renseigne l'`Urn`.
 3. Dans `zadmin/request.go` ou `zmailbox/request.go`, ajoute la méthode du client, qui appelle `s.Connector.InvokeContext(s.context(), req, &resp)`. Passe `nil` comme réponse uniquement si aucune réponse n'est attendue.
-4. Ajoute le test correspondant.
+4. Ajoute un test unitaire avec `internal/testutil` :
+   - ``srv.Reply("XxxRequest", `{...}`)`` pour la réponse ;
+   - ``srv.LastCall(t).AssertBody(t, `{...}`)`` pour vérifier le JSON envoyé.
 5. Champs optionnels : `omitempty` (ou `omitzero` pour les structs et pointeurs).
 
 ## Langue
