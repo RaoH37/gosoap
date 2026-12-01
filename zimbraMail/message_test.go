@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/RaoH37/gosoap/internal/testutil"
-	"github.com/RaoH37/gosoap/zimbraMail"
+	"github.com/RaoH37/gosoap/v2/internal/testutil"
+	"github.com/RaoH37/gosoap/v2/zimbraMail"
 )
 
 const getMsgJSON = `{

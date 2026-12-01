@@ -3,7 +3,7 @@ package zimbraMail
 import (
 	"encoding/json"
 
-	"github.com/RaoH37/gosoap/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
 )
 
 // FilterRule is a mail filter rule. Its tests and actions are kept as raw

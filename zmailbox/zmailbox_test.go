@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RaoH37/gosoap/zimbraAccount"
-	"github.com/RaoH37/gosoap/zimbraCommon"
-	"github.com/RaoH37/gosoap/zimbraConnector"
-	"github.com/RaoH37/gosoap/zimbraMail"
-	"github.com/RaoH37/gosoap/zmailbox"
+	"github.com/RaoH37/gosoap/v2/zimbraAccount"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraConnector"
+	"github.com/RaoH37/gosoap/v2/zimbraMail"
+	"github.com/RaoH37/gosoap/v2/zmailbox"
 )
 
 const defaultLetters = "abcdefghijklmnopqrstuvwxyz0123456789"

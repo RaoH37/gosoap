@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/RaoH37/gosoap/internal/testutil"
+	"github.com/RaoH37/gosoap/v2/internal/testutil"
 )
 
 func post(t *testing.T, url string, body string) *http.Response {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/RaoH37/gosoap/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
 )
 
 // ActionSelector is the "action" element shared by the mail *ActionRequest

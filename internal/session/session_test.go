@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RaoH37/gosoap/internal/session"
-	"github.com/RaoH37/gosoap/zimbraCommon"
-	"github.com/RaoH37/gosoap/zimbraConnector"
+	"github.com/RaoH37/gosoap/v2/internal/session"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraConnector"
 )
 
 type NoOpRequest struct {

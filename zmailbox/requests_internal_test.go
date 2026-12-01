@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/RaoH37/gosoap/zimbraAccount"
-	"github.com/RaoH37/gosoap/zimbraCommon"
-	"github.com/RaoH37/gosoap/zimbraMail"
+	"github.com/RaoH37/gosoap/v2/zimbraAccount"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraMail"
 )
 
 func TestCreateIdentityRequest(t *testing.T) {

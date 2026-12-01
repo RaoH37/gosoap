@@ -5,8 +5,8 @@ package session
 import (
 	"sync"
 
-	"github.com/RaoH37/gosoap/zimbraCommon"
-	"github.com/RaoH37/gosoap/zimbraConnector"
+	"github.com/RaoH37/gosoap/v2/zimbraCommon"
+	"github.com/RaoH37/gosoap/v2/zimbraConnector"
 )
 
 // Session is safe for concurrent use. Every mutation also refreshes the SOAP

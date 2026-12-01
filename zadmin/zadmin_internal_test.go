@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/RaoH37/gosoap/internal/testutil"
-	"github.com/RaoH37/gosoap/zimbraConnector"
+	"github.com/RaoH37/gosoap/v2/internal/testutil"
+	"github.com/RaoH37/gosoap/v2/zimbraConnector"
 )
 
 func TestBuildUrl(t *testing.T) {

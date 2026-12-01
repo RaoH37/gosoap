@@ -1,6 +1,6 @@
 package zimbraMail
 
-import "github.com/RaoH37/gosoap/zimbraCommon"
+import "github.com/RaoH37/gosoap/v2/zimbraCommon"
 
 // Values returns the values of the contact field name: none when it is not
 // set, one for a single-valued field.
