@@ -57,7 +57,7 @@ func (s *ZAdmin) CopyCosRequest(id string, name string, newName string) (*zimbra
 	by := zimbraCommon.NewByIdOrNameNode(id, name)
 	req, resp := zimbraAdmin.NewCopyCosRequest(by, newName)
 
-	if err := s.Connector.InvokeContext(s.context(), req, nil); err != nil {
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
 		return nil, err
 	}
 

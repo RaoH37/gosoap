@@ -120,3 +120,18 @@ func TestWithContextSharesAuthentication(t *testing.T) {
 		t.Errorf("authToken = %q, want %q", header.Context.Token, "token-value")
 	}
 }
+
+func TestCopyCosRequestDecodesResponse(t *testing.T) {
+	srv, _ := fakeServer(t, `{"Body":{"CopyCosResponse":{"_jsns":"urn:zimbraAdmin","cos":[{"id":"cos-id","name":"copy"}]}}}`)
+
+	zcs := NewZAdmin(srv.URL, "admin@example.com", "secret")
+
+	resp, err := zcs.CopyCosRequest("", "default", "copy")
+	if err != nil {
+		t.Fatalf("CopyCosRequest: %v", err)
+	}
+
+	if len(resp.Content.Cos) != 1 || resp.Content.Cos[0].Name != "copy" {
+		t.Errorf("unexpected CopyCosResponse: %+v", resp.Content)
+	}
+}
