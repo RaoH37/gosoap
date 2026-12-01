@@ -11,6 +11,9 @@ import (
 	"github.com/RaoH37/gosoap/zimbraConnector"
 )
 
+// NewZMailbox returns a client for the Zimbra user SOAP API.
+//
+// Deprecated: use New with options, which also accepts a token.
 func NewZMailbox(
 	url string,
 	insecure bool,
@@ -76,6 +79,7 @@ type ZMailbox struct {
 	UserAgent            string
 	Timeout              time.Duration
 	Connector            *zimbraConnector.Connector
+	initialToken         string
 	session              *session.Session
 	ctx                  context.Context
 }

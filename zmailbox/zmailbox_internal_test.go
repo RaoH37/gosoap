@@ -3,13 +3,12 @@ package zmailbox
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/RaoH37/gosoap/internal/testutil"
 	"github.com/RaoH37/gosoap/zimbraAccount"
 )
 
@@ -31,27 +30,70 @@ func TestBuildUrl(t *testing.T) {
 	}
 }
 
-func newTestMailbox(t *testing.T, body string) (*ZMailbox, <-chan string) {
+// newTestMailbox returns a client talking to a fake server.
+func newTestMailbox(t *testing.T, opts ...ZMailboxOption) (*ZMailbox, *testutil.Server) {
 	t.Helper()
 
-	paths := make(chan string, 16)
+	srv := testutil.NewServer(t)
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		paths <- r.URL.Path
+	return New(srv.URL(), opts...), srv
+}
 
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(srv.Close)
+func TestNewDefaults(t *testing.T) {
+	zm := New("mail.example.com")
 
-	zm := NewZMailbox(srv.URL, false, "", "user@example.com", "secret", "", false, 0, "gosoap-test", 5*time.Second)
+	if zm.url != "https://mail.example.com/service/soap" {
+		t.Errorf("url = %q", zm.url)
+	}
 
-	return &zm, paths
+	if zm.UserAgent != "gosoap" || zm.Timeout != 30*time.Second || zm.RetryWaitingDuration != 5*time.Second {
+		t.Errorf("unexpected defaults: ua=%q timeout=%v retry=%v", zm.UserAgent, zm.Timeout, zm.RetryWaitingDuration)
+	}
+
+	if zm.GetToken() != "" {
+		t.Errorf("a new client should have no token, got %q", zm.GetToken())
+	}
+}
+
+func TestNewOptions(t *testing.T) {
+	zm := New("mail.example.com",
+		WithInsecureMode(),
+		WithDebugMode(),
+		WithRetryWaitingDuration(time.Second),
+		WithUserAgent("my-agent"),
+		WithTimeout(time.Minute),
+		WithAccountByName("user@example.com"),
+		WithAccountById("zimbra-id"),
+		WithPassword("secret"),
+		WithPreauthKey("key"),
+	)
+
+	if !zm.insecure || !zm.Debug || zm.RetryWaitingDuration != time.Second || zm.UserAgent != "my-agent" ||
+		zm.Timeout != time.Minute || zm.name != "user@example.com" || zm.id != "zimbra-id" ||
+		zm.password != "secret" || zm.domainKey != "key" {
+		t.Errorf("options not applied: %+v", zm)
+	}
+}
+
+func TestNewWithTokenSendsIt(t *testing.T) {
+	zm, srv := newTestMailbox(t, WithToken("delegated-token"))
+	srv.Reply("GetInfoRequest", `{"name":"user@example.com"}`)
+
+	if got := zm.GetToken(); got != "delegated-token" {
+		t.Errorf("GetToken() = %q, want %q", got, "delegated-token")
+	}
+
+	if _, err := zm.GetInfoRequest(nil, zimbraAccount.InfoSectionList{}); err != nil {
+		t.Fatalf("GetInfoRequest: %v", err)
+	}
+
+	testutil.AssertJSONEqual(t, srv.LastCall(t).Header,
+		`{"_jsns":"urn:zimbra","authToken":"delegated-token","userAgent":{"name":"gosoap"}}`)
 }
 
 func TestAuthRequestByPassword(t *testing.T) {
-	zm, paths := newTestMailbox(t, `{"Body":{"AuthResponse":{"authToken":[{"_content":"abc"}],"lifetime":3600}}}`)
+	zm, srv := newTestMailbox(t, WithAccountByName("user@example.com"), WithPassword("secret"))
+	srv.Reply("AuthRequest", `{"authToken":[{"_content":"abc"}],"lifetime":3600}`)
 
 	resp, err := zm.AuthRequest()
 	if err != nil {
@@ -62,13 +104,56 @@ func TestAuthRequestByPassword(t *testing.T) {
 		t.Errorf("unexpected token in response: %+v", resp.Content.TOKEN)
 	}
 
-	if got := <-paths; got != "/service/soap/AuthRequest" {
-		t.Errorf("path = %q, want %q", got, "/service/soap/AuthRequest")
+	call := srv.LastCall(t)
+
+	if call.Path != "/service/soap/AuthRequest" {
+		t.Errorf("path = %q, want %q", call.Path, "/service/soap/AuthRequest")
+	}
+
+	if !strings.Contains(string(call.Body), `"secret"`) {
+		t.Errorf("password not sent: %s", call.Body)
+	}
+}
+
+func TestAuthRequestByPreauth(t *testing.T) {
+	zm, srv := newTestMailbox(t, WithAccountByName("user@example.com"), WithPreauthKey("domain-key"))
+	srv.Reply("AuthRequest", `{"authToken":[{"_content":"abc"}],"lifetime":3600}`)
+
+	if _, err := zm.AuthRequest(); err != nil {
+		t.Fatalf("AuthRequest: %v", err)
+	}
+
+	if !strings.Contains(string(srv.LastCall(t).Body), `"preauth"`) {
+		t.Errorf("preauth not sent: %s", srv.LastCall(t).Body)
+	}
+}
+
+func TestAuthRequestWithoutCredentials(t *testing.T) {
+	zm, srv := newTestMailbox(t, WithAccountByName("user@example.com"))
+
+	if _, err := zm.AuthRequest(); !errors.Is(err, ErrNoCredentials) {
+		t.Fatalf("AuthRequest error = %v, want ErrNoCredentials", err)
+	}
+
+	if calls := srv.Calls(); len(calls) != 0 {
+		t.Errorf("no request should be sent, got %d", len(calls))
+	}
+}
+
+func TestDeprecatedConstructor(t *testing.T) {
+	srv := testutil.NewServer(t)
+	srv.Reply("AuthRequest", `{"authToken":[{"_content":"abc"}],"lifetime":3600}`)
+
+	zm := NewZMailbox(srv.URL(), false, "", "user@example.com", "secret", "", false, 0, "gosoap-test", 5*time.Second)
+
+	if _, err := zm.AuthRequest(); err != nil {
+		t.Fatalf("AuthRequest: %v", err)
 	}
 }
 
 func TestWithContextCanceled(t *testing.T) {
-	zm, _ := newTestMailbox(t, `{"Body":{"GetInfoResponse":{"name":"user@example.com"}}}`)
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetInfoRequest", `{"name":"user@example.com"}`)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -89,9 +174,8 @@ func TestWithContextCanceled(t *testing.T) {
 }
 
 func TestBuildConnectorKeepsToken(t *testing.T) {
-	zm, _ := newTestMailbox(t, `{"Body":{}}`)
+	zm, _ := newTestMailbox(t, WithToken("kept-token"))
 
-	zm.SetToken("kept-token")
 	zm.BuildConnector()
 
 	if got := zm.GetToken(); got != "kept-token" {
@@ -101,8 +185,8 @@ func TestBuildConnectorKeepsToken(t *testing.T) {
 
 // TestConcurrentUse is meant to be run with -race.
 func TestConcurrentUse(t *testing.T) {
-	// The capture channel is buffered enough for the 8 requests below.
-	zm, _ := newTestMailbox(t, `{"Body":{"GetInfoResponse":{}}}`)
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetInfoRequest", `{}`)
 
 	var wg sync.WaitGroup
 
