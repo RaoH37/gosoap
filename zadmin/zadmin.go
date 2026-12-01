@@ -1,6 +1,7 @@
 package zadmin
 
 import (
+	"context"
 	"net"
 	"net/url"
 	"strings"
@@ -106,6 +107,7 @@ type ZAdmin struct {
 	serverId             string
 	accountContext       *zimbraCommon.ByNode
 	Connector            *zimbraConnector.Connector
+	ctx                  context.Context
 }
 
 func (s *ZAdmin) GetToken() string {
@@ -138,4 +140,24 @@ func (s *ZAdmin) setAccountContext(id string, name string) {
 func (s *ZAdmin) setServerId(serverId string) {
 	s.serverId = serverId
 	s.Connector.SetHeaderContext(s.GetToken(), s.serverId, s.accountContext)
+}
+
+// WithContext returns a shallow copy of the client whose SOAP calls use ctx,
+// allowing callers to cancel them or set a deadline. The copy shares the
+// connector (and therefore the authentication header) with the original.
+// A nil ctx is treated as context.Background().
+func (s *ZAdmin) WithContext(ctx context.Context) *ZAdmin {
+	c := *s
+	c.ctx = ctx
+
+	return &c
+}
+
+// context returns the context bound by WithContext, or context.Background().
+func (s *ZAdmin) context() context.Context {
+	if s.ctx == nil {
+		return context.Background()
+	}
+
+	return s.ctx
 }

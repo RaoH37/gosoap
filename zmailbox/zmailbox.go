@@ -1,6 +1,7 @@
 package zmailbox
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"time"
@@ -68,6 +69,7 @@ type ZMailbox struct {
 	UserAgent            string
 	Timeout              time.Duration
 	Connector            *zimbraConnector.Connector
+	ctx                  context.Context
 }
 
 func (s *ZMailbox) GetToken() string {
@@ -89,4 +91,24 @@ func (s *ZMailbox) IsTokenValid() bool {
 
 func (s *ZMailbox) BuildConnector() {
 	s.Connector = zimbraConnector.NewConnector(s.url, s.insecure, s.UserAgent, s.Debug, s.Timeout)
+}
+
+// WithContext returns a shallow copy of the client whose SOAP calls use ctx,
+// allowing callers to cancel them or set a deadline. The copy shares the
+// connector (and therefore the authentication header) with the original.
+// A nil ctx is treated as context.Background().
+func (s *ZMailbox) WithContext(ctx context.Context) *ZMailbox {
+	c := *s
+	c.ctx = ctx
+
+	return &c
+}
+
+// context returns the context bound by WithContext, or context.Background().
+func (s *ZMailbox) context() context.Context {
+	if s.ctx == nil {
+		return context.Background()
+	}
+
+	return s.ctx
 }
