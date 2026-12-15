@@ -41,7 +41,14 @@ type Connector struct {
 	Debug   bool
 	timeout time.Duration
 	logger  atomic.Pointer[slog.Logger]
+	// maxResponseSize bounds the response bodies, in bytes; 0 means no limit.
+	maxResponseSize atomic.Int64
 }
+
+// maxDrainSize bounds what is read from an unconsumed response body before it
+// is closed, so that the connection can be reused without reading a large or
+// endless body.
+const maxDrainSize = 4 << 10
 
 func NewConnector(url string, insecure bool, userAgent string, debug bool, timeout time.Duration) *Connector {
 	tr := &http.Transport{
@@ -67,6 +74,56 @@ func NewConnector(url string, insecure bool, userAgent string, debug bool, timeo
 // is true.
 func (connector *Connector) SetLogger(logger *slog.Logger) {
 	connector.logger.Store(logger)
+}
+
+// SetMaxResponseSize bounds the size of the response bodies, faults included,
+// to maxBytes. A larger response makes the call fail with an error wrapping
+// ErrResponseTooLarge. 0 or a negative value removes the limit, which is the
+// default.
+func (connector *Connector) SetMaxResponseSize(maxBytes int64) {
+	connector.maxResponseSize.Store(max(maxBytes, 0))
+}
+
+// limitBody returns body bounded by the limit set with SetMaxResponseSize.
+func (connector *Connector) limitBody(body io.Reader) io.Reader {
+	limit := connector.maxResponseSize.Load()
+	if limit <= 0 {
+		return body
+	}
+
+	return &limitedReader{r: body, max: limit}
+}
+
+// limitedReader returns an error wrapping ErrResponseTooLarge once more than
+// max bytes are read.
+type limitedReader struct {
+	r    io.Reader
+	read int64
+	max  int64
+}
+
+func (l *limitedReader) Read(p []byte) (int, error) {
+	if l.read > l.max {
+		return 0, l.tooLarge()
+	}
+
+	// Read at most one byte past the limit, to detect an oversized body.
+	if remaining := l.max - l.read + 1; int64(len(p)) > remaining {
+		p = p[:remaining]
+	}
+
+	n, err := l.r.Read(p)
+	l.read += int64(n)
+
+	if l.read > l.max {
+		return n - int(l.read-l.max), l.tooLarge()
+	}
+
+	return n, err
+}
+
+func (l *limitedReader) tooLarge() error {
+	return fmt.Errorf("%w: more than %d bytes", ErrResponseTooLarge, l.max)
 }
 
 // debugLogger returns the logger receiving the debug traces, or nil when
@@ -171,15 +228,18 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 	if err != nil {
 		return fmt.Errorf("failed to send request: %w", err)
 	}
-	defer res.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxDrainSize))
+		_ = res.Body.Close()
+	}()
 
 	if res.StatusCode != http.StatusOK {
 		return connector.handleFault(ctx, soapRequestName, res)
 	}
 
-	var bodyReader io.Reader = res.Body
+	bodyReader := connector.limitBody(res.Body)
 	if logger := connector.debugLogger(ctx); logger != nil {
-		raw, err := io.ReadAll(res.Body)
+		raw, err := io.ReadAll(bodyReader)
 		if err != nil {
 			return fmt.Errorf("failed to read response: %w", err)
 		}
@@ -197,11 +257,24 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 		return fmt.Errorf("failed to unmarshal response: %w", err)
 	}
 
+	// The decoder stops after the JSON value: with a size limit, the rest of
+	// the body is read through the limit, so that an oversized response is
+	// always rejected and the connection can be reused.
+	if connector.maxResponseSize.Load() > 0 {
+		if _, err := io.Copy(io.Discard, bodyReader); err != nil {
+			return fmt.Errorf("failed to read response: %w", err)
+		}
+	}
+
 	return nil
 }
 
 func (connector *Connector) handleFault(ctx context.Context, soapRequestName string, res *http.Response) error {
-	raw, _ := io.ReadAll(res.Body)
+	raw, err := io.ReadAll(connector.limitBody(res.Body))
+	if err != nil {
+		return fmt.Errorf("HTTP %d: failed to read fault: %w", res.StatusCode, err)
+	}
+
 	if logger := connector.debugLogger(ctx); logger != nil {
 		logger.LogAttrs(ctx, slog.LevelDebug, "soap fault",
 			slog.String("request", soapRequestName),
@@ -213,9 +286,10 @@ func (connector *Connector) handleFault(ctx context.Context, soapRequestName str
 	fault := &Fault{}
 	faultEnv.Body = fault
 
-	if err := json.Unmarshal(raw, &faultEnv); err != nil {
-		return fmt.Errorf("HTTP %d: %s", res.StatusCode, string(raw))
+	if err := json.Unmarshal(raw, &faultEnv); err != nil || fault.isEmpty() {
+		return newHTTPError(res.StatusCode, raw)
 	}
+
 	return fault
 }
 

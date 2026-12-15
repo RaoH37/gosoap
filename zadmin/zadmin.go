@@ -84,6 +84,15 @@ func WithLogger(logger *slog.Logger) ZAdminOption {
 	}
 }
 
+// WithMaxResponseSize bounds the size of the response bodies, faults
+// included, to maxBytes. A larger response makes the call fail with an error
+// wrapping zimbraConnector.ErrResponseTooLarge. There is no limit by default.
+func WithMaxResponseSize(maxBytes int64) ZAdminOption {
+	return func(client *ZAdmin) {
+		client.maxResponseSize = maxBytes
+	}
+}
+
 func WithRetryWaitingDuration(duration time.Duration) ZAdminOption {
 	return func(client *ZAdmin) {
 		client.retryWaitingDuration = duration
@@ -122,6 +131,7 @@ type ZAdmin struct {
 	password             string
 	debug                bool
 	logger               *slog.Logger
+	maxResponseSize      int64
 	retryWaitingDuration time.Duration
 	userAgent            string
 	timeout              time.Duration
@@ -156,6 +166,7 @@ func (s *ZAdmin) buildConnector() {
 func (s *ZAdmin) newConnector() *zimbraConnector.Connector {
 	connector := zimbraConnector.NewConnector(s.url, s.insecure, s.userAgent, s.debug, s.timeout)
 	connector.SetLogger(s.logger)
+	connector.SetMaxResponseSize(s.maxResponseSize)
 
 	return connector
 }
