@@ -45,6 +45,15 @@ func WithLogger(logger *slog.Logger) ZMailboxOption {
 	}
 }
 
+// WithMaxResponseSize bounds the size of the response bodies, faults
+// included, to maxBytes. A larger response makes the call fail with an error
+// wrapping zimbraConnector.ErrResponseTooLarge. There is no limit by default.
+func WithMaxResponseSize(maxBytes int64) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.maxResponseSize = maxBytes
+	}
+}
+
 // WithInsecureMode disables TLS certificate verification. Use it only for
 // test servers with self-signed certificates.
 func WithInsecureMode() ZMailboxOption {

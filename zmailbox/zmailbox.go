@@ -82,6 +82,7 @@ type ZMailbox struct {
 	Connector            *zimbraConnector.Connector
 	initialToken         string
 	logger               *slog.Logger
+	maxResponseSize      int64
 	session              *session.Session
 	ctx                  context.Context
 }
@@ -120,6 +121,7 @@ func (s *ZMailbox) BuildConnector() {
 
 	s.Connector = zimbraConnector.NewConnector(s.url, s.insecure, s.UserAgent, s.Debug, s.Timeout)
 	s.Connector.SetLogger(s.logger)
+	s.Connector.SetMaxResponseSize(s.maxResponseSize)
 	s.session = session.New(s.Connector, "")
 
 	if rawToken != "" {

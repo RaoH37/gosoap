@@ -10,6 +10,7 @@ import (
 
 	"github.com/RaoH37/gosoap/v2/internal/testutil"
 	"github.com/RaoH37/gosoap/v2/zimbraAccount"
+	"github.com/RaoH37/gosoap/v2/zimbraConnector"
 )
 
 func TestBuildUrl(t *testing.T) {
@@ -205,4 +206,20 @@ func TestConcurrentUse(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+func TestWithMaxResponseSize(t *testing.T) {
+	zm, srv := newTestMailbox(t, WithToken("token"), WithMaxResponseSize(1024))
+	srv.Reply("GetInfoRequest", `{"name":"`+strings.Repeat("x", 2048)+`"}`)
+
+	if _, err := zm.GetInfoRequest(nil, nil); !errors.Is(err, zimbraConnector.ErrResponseTooLarge) {
+		t.Errorf("GetInfoRequest error = %v, want ErrResponseTooLarge", err)
+	}
+
+	// BuildConnector keeps the limit.
+	zm.BuildConnector()
+
+	if _, err := zm.GetInfoRequest(nil, nil); !errors.Is(err, zimbraConnector.ErrResponseTooLarge) {
+		t.Errorf("GetInfoRequest after BuildConnector error = %v, want ErrResponseTooLarge", err)
+	}
 }

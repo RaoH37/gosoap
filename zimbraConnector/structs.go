@@ -43,6 +43,21 @@ type FaultReason struct {
 	Text string `json:"Text,omitempty"`
 }
 
+// Error returns the reason of the fault, or its Zimbra code when the server
+// sent no reason.
 func (f *Fault) Error() string {
-	return f.Content.Reason.Text
+	if f.Content.Reason.Text != "" {
+		return f.Content.Reason.Text
+	}
+
+	if code := f.Code(); code != "" {
+		return code
+	}
+
+	return "SOAP fault"
+}
+
+// isEmpty reports whether the decoded body held no fault at all.
+func (f *Fault) isEmpty() bool {
+	return f.Content.Reason.Text == "" && f.Code() == "" && f.SoapCode() == ""
 }

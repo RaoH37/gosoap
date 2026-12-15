@@ -3,6 +3,7 @@ package zadmin
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -151,4 +152,24 @@ func TestConcurrentUse(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+func TestWithMaxResponseSize(t *testing.T) {
+	srv := testutil.NewServer(t)
+	srv.Reply("NoOpRequest", `{"padding":"`+strings.Repeat("x", 2048)+`"}`)
+
+	zcs := NewZAdmin(srv.URL(), "admin@example.com", "secret", WithMaxResponseSize(1024))
+
+	if err := zcs.NoOpRequest(); !errors.Is(err, zimbraConnector.ErrResponseTooLarge) {
+		t.Errorf("NoOpRequest error = %v, want ErrResponseTooLarge", err)
+	}
+
+	// A copy targeting another server keeps the limit.
+	if err := zcs.WithTargetServer("server-id").NoOpRequest(); !errors.Is(err, zimbraConnector.ErrResponseTooLarge) {
+		t.Errorf("NoOpRequest on a target server error = %v, want ErrResponseTooLarge", err)
+	}
+
+	if err := NewZAdmin(srv.URL(), "admin@example.com", "secret").NoOpRequest(); err != nil {
+		t.Errorf("NoOpRequest without limit: %v", err)
+	}
 }
