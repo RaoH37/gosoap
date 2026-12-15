@@ -107,3 +107,7 @@ of the client bound to `ctx`.
 The module path is now `github.com/RaoH37/gosoap/v2` and the code is split
 into sub-packages. The v1 `zsoap.ZAdmin` API is gone: use `zadmin.NewZAdmin`
 and `zmailbox.New` instead.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
