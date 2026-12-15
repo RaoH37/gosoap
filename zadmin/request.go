@@ -53,6 +53,26 @@ func (s *ZAdmin) BackupQueryRequest() (*zimbraAdmin.BackupQueryResponse, error) 
 	return &resp, nil
 }
 
+// CheckRightRequest checks whether grantee has right on target, for example
+// whether an account may send as another one:
+//
+//	zcs.CheckRightRequest(
+//		zimbraAdmin.RightTarget{Type: zimbraAdmin.RightTargetAccount, By: zimbraCommon.NAME, Value: "shared@example.com"},
+//		zimbraAdmin.RightGrantee{Type: zimbraAdmin.RightGranteeUser, By: zimbraCommon.NAME, Value: "user@example.com"},
+//		zimbraAdmin.RightSendAs,
+//	)
+//
+// attrs are only needed for rights on attributes.
+func (s *ZAdmin) CheckRightRequest(target zimbraAdmin.RightTarget, grantee zimbraAdmin.RightGrantee, right string, attrs ...zimbraCommon.AttrNode) (*zimbraAdmin.CheckRightResponse, error) {
+	req, resp := zimbraAdmin.NewCheckRightRequest(target, grantee, right, attrs...)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
 func (s *ZAdmin) CopyCosRequest(id string, name string, newName string) (*zimbraAdmin.CopyCosResponse, error) {
 	by := zimbraCommon.NewByIdOrNameNode(id, name)
 	req, resp := zimbraAdmin.NewCopyCosRequest(by, newName)
