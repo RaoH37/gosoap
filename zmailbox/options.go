@@ -1,6 +1,9 @@
 package zmailbox
 
-import "time"
+import (
+	"log/slog"
+	"time"
+)
 
 // ZMailboxOption configures a ZMailbox created with New.
 type ZMailboxOption func(client *ZMailbox)
@@ -34,6 +37,14 @@ func New(url string, opts ...ZMailboxOption) *ZMailbox {
 	return client
 }
 
+// WithLogger sets the logger receiving the traces of WithDebugMode, at the
+// debug level. Without it, the traces are written on stdout.
+func WithLogger(logger *slog.Logger) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.logger = logger
+	}
+}
+
 // WithInsecureMode disables TLS certificate verification. Use it only for
 // test servers with self-signed certificates.
 func WithInsecureMode() ZMailboxOption {
@@ -42,7 +53,9 @@ func WithInsecureMode() ZMailboxOption {
 	}
 }
 
-// WithDebugMode prints SOAP requests and responses on stdout.
+// WithDebugMode traces the SOAP requests, responses and faults at the debug
+// level, on the logger set with WithLogger or on stdout. Secrets (passwords,
+// tokens, preauth and access keys) are masked.
 func WithDebugMode() ZMailboxOption {
 	return func(client *ZMailbox) {
 		client.Debug = true

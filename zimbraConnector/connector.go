@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"os"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -21,15 +23,24 @@ const Urn = "urn:zimbra"
 // nameCache memoizes SOAP request names computed by reflection.
 var nameCache sync.Map
 
+// defaultDebugLogger writes the debug traces on stdout when no logger was set
+// with SetLogger.
+var defaultDebugLogger = slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
 type Connector struct {
 	url       string
 	userAgent string
 	// header is replaced atomically so that SetHeaderContext can be called
 	// while requests are in flight on other goroutines.
-	header  atomic.Pointer[HeaderContext]
-	client  *http.Client
+	header atomic.Pointer[HeaderContext]
+	client *http.Client
+	// Debug enables the traces of SOAP requests, responses and faults. They
+	// are written at the debug level on the logger set with SetLogger, or on
+	// stdout when none was set. Secrets (passwords, tokens, preauth and
+	// access keys) are masked.
 	Debug   bool
 	timeout time.Duration
+	logger  atomic.Pointer[slog.Logger]
 }
 
 func NewConnector(url string, insecure bool, userAgent string, debug bool, timeout time.Duration) *Connector {
@@ -49,6 +60,32 @@ func NewConnector(url string, insecure bool, userAgent string, debug bool, timeo
 		Debug:     debug,
 		client:    &http.Client{Transport: tr, Timeout: timeout},
 	}
+}
+
+// SetLogger sets the logger receiving the debug traces. A nil logger restores
+// the default one, which writes on stdout. Traces are only written when Debug
+// is true.
+func (connector *Connector) SetLogger(logger *slog.Logger) {
+	connector.logger.Store(logger)
+}
+
+// debugLogger returns the logger receiving the debug traces, or nil when
+// tracing is disabled for ctx.
+func (connector *Connector) debugLogger(ctx context.Context) *slog.Logger {
+	if !connector.Debug {
+		return nil
+	}
+
+	logger := connector.logger.Load()
+	if logger == nil {
+		logger = defaultDebugLogger
+	}
+
+	if !logger.Enabled(ctx, slog.LevelDebug) {
+		return nil
+	}
+
+	return logger
 }
 
 func (connector *Connector) SetHeaderContext(token string, serverId string, accountContext *zimbraCommon.ByNode) {
@@ -82,9 +119,16 @@ func (connector *Connector) InvokeContext(ctx context.Context, request interface
 	envelope := connector.buildEnvelope(request)
 	soapRequestName := getSoapRequestName(request)
 
-	if connector.Debug {
-		bb, _ := json.MarshalIndent(envelope, "", "  ")
-		fmt.Printf(">>> REQUEST %s:\n%s\n", soapRequestName, string(bb))
+	if logger := connector.debugLogger(ctx); logger != nil {
+		raw, err := json.Marshal(envelope)
+		body := redactBody(raw)
+		if err != nil {
+			body = fmt.Sprintf("<unprintable request: %v>", err)
+		}
+
+		logger.LogAttrs(ctx, slog.LevelDebug, "soap request",
+			slog.String("request", soapRequestName),
+			slog.String("body", body))
 	}
 
 	return connector.doRequest(ctx, soapRequestName, envelope, response)
@@ -130,13 +174,21 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return connector.handleFault(res)
+		return connector.handleFault(ctx, soapRequestName, res)
 	}
 
 	var bodyReader io.Reader = res.Body
-	if connector.Debug {
-		raw, _ := io.ReadAll(res.Body)
-		fmt.Printf("<<< RESPONSE %s:\n%s\n", soapRequestName, string(raw))
+	if logger := connector.debugLogger(ctx); logger != nil {
+		raw, err := io.ReadAll(res.Body)
+		if err != nil {
+			return fmt.Errorf("failed to read response: %w", err)
+		}
+
+		logger.LogAttrs(ctx, slog.LevelDebug, "soap response",
+			slog.String("request", soapRequestName),
+			slog.Int("status", res.StatusCode),
+			slog.String("body", redactBody(raw)))
+
 		bodyReader = bytes.NewReader(raw)
 	}
 
@@ -148,10 +200,13 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 	return nil
 }
 
-func (connector *Connector) handleFault(res *http.Response) error {
+func (connector *Connector) handleFault(ctx context.Context, soapRequestName string, res *http.Response) error {
 	raw, _ := io.ReadAll(res.Body)
-	if connector.Debug {
-		fmt.Printf("!!! FAULT: %s\n", string(raw))
+	if logger := connector.debugLogger(ctx); logger != nil {
+		logger.LogAttrs(ctx, slog.LevelDebug, "soap fault",
+			slog.String("request", soapRequestName),
+			slog.Int("status", res.StatusCode),
+			slog.String("body", redactBody(raw)))
 	}
 
 	var faultEnv Envelope

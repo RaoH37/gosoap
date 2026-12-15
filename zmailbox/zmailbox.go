@@ -2,6 +2,7 @@ package zmailbox
 
 import (
 	"context"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -80,6 +81,7 @@ type ZMailbox struct {
 	Timeout              time.Duration
 	Connector            *zimbraConnector.Connector
 	initialToken         string
+	logger               *slog.Logger
 	session              *session.Session
 	ctx                  context.Context
 }
@@ -117,6 +119,7 @@ func (s *ZMailbox) BuildConnector() {
 	}
 
 	s.Connector = zimbraConnector.NewConnector(s.url, s.insecure, s.UserAgent, s.Debug, s.Timeout)
+	s.Connector.SetLogger(s.logger)
 	s.session = session.New(s.Connector, "")
 
 	if rawToken != "" {

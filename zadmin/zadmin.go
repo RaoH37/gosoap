@@ -2,6 +2,7 @@ package zadmin
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"net/url"
 	"strings"
@@ -66,9 +67,20 @@ func WithInsecureMode() ZAdminOption {
 	}
 }
 
+// WithDebugMode traces the SOAP requests, responses and faults at the debug
+// level, on the logger set with WithLogger or on stdout. Secrets (passwords,
+// tokens, preauth and access keys) are masked.
 func WithDebugMode() ZAdminOption {
 	return func(client *ZAdmin) {
 		client.debug = true
+	}
+}
+
+// WithLogger sets the logger receiving the traces of WithDebugMode, at the
+// debug level. Without it, the traces are written on stdout.
+func WithLogger(logger *slog.Logger) ZAdminOption {
+	return func(client *ZAdmin) {
+		client.logger = logger
 	}
 }
 
@@ -109,6 +121,7 @@ type ZAdmin struct {
 	login                string
 	password             string
 	debug                bool
+	logger               *slog.Logger
 	retryWaitingDuration time.Duration
 	userAgent            string
 	timeout              time.Duration
@@ -141,7 +154,10 @@ func (s *ZAdmin) buildConnector() {
 }
 
 func (s *ZAdmin) newConnector() *zimbraConnector.Connector {
-	return zimbraConnector.NewConnector(s.url, s.insecure, s.userAgent, s.debug, s.timeout)
+	connector := zimbraConnector.NewConnector(s.url, s.insecure, s.userAgent, s.debug, s.timeout)
+	connector.SetLogger(s.logger)
+
+	return connector
 }
 
 func (s *ZAdmin) setAccountContext(id string, name string) {
