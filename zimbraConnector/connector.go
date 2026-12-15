@@ -33,7 +33,10 @@ type Connector struct {
 	// header is replaced atomically so that SetHeaderContext can be called
 	// while requests are in flight on other goroutines.
 	header atomic.Pointer[HeaderContext]
-	client *http.Client
+	client atomic.Pointer[http.Client]
+	// insecure is the InsecureSkipVerify given to NewConnector, restored by
+	// SetTLSConfig(nil) and SetHTTPClient(nil).
+	insecure bool
 	// Debug enables the traces of SOAP requests, responses and faults. They
 	// are written at the debug level on the logger set with SetLogger, or on
 	// stdout when none was set. Secrets (passwords, tokens, preauth and
@@ -51,22 +54,52 @@ type Connector struct {
 const maxDrainSize = 4 << 10
 
 func NewConnector(url string, insecure bool, userAgent string, debug bool, timeout time.Duration) *Connector {
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: insecure,
-		},
+	connector := &Connector{
+		url:       url,
+		userAgent: userAgent,
+		timeout:   timeout,
+		Debug:     debug,
+		insecure:  insecure,
+	}
+
+	connector.SetTLSConfig(nil)
+
+	return connector
+}
+
+// SetTLSConfig makes the connector use a new HTTP client whose TLS settings
+// are a copy of config, for example to trust an internal certificate
+// authority with RootCAs while keeping the certificate verification. It
+// replaces the insecure flag given to NewConnector; a nil config restores
+// the default client.
+func (connector *Connector) SetTLSConfig(config *tls.Config) {
+	if config == nil {
+		config = &tls.Config{InsecureSkipVerify: connector.insecure}
+	} else {
+		config = config.Clone()
+	}
+
+	transport := &http.Transport{
+		TLSClientConfig:     config,
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 20,
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	return &Connector{
-		url:       url,
-		userAgent: userAgent,
-		timeout:   timeout,
-		Debug:     debug,
-		client:    &http.Client{Transport: tr, Timeout: timeout},
+	connector.client.Store(&http.Client{Transport: transport, Timeout: connector.timeout})
+}
+
+// SetHTTPClient makes the connector send its requests with client, which is
+// used as is: its transport and TLS settings replace those of the connector.
+// The connector timeout still applies to each call, through its context. A
+// nil client restores the default one.
+func (connector *Connector) SetHTTPClient(client *http.Client) {
+	if client == nil {
+		connector.SetTLSConfig(nil)
+		return
 	}
+
+	connector.client.Store(client)
 }
 
 // SetLogger sets the logger receiving the debug traces. A nil logger restores
@@ -224,7 +257,7 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 		req.Header.Set("User-Agent", connector.userAgent)
 	}
 
-	res, err := connector.client.Do(req)
+	res, err := connector.client.Load().Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to send request: %w", err)
 	}
