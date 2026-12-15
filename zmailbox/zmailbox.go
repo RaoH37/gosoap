@@ -2,7 +2,9 @@ package zmailbox
 
 import (
 	"context"
+	"crypto/tls"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -83,6 +85,8 @@ type ZMailbox struct {
 	initialToken         string
 	logger               *slog.Logger
 	maxResponseSize      int64
+	tlsConfig            *tls.Config
+	httpClient           *http.Client
 	session              *session.Session
 	ctx                  context.Context
 }
@@ -122,6 +126,12 @@ func (s *ZMailbox) BuildConnector() {
 	s.Connector = zimbraConnector.NewConnector(s.url, s.insecure, s.UserAgent, s.Debug, s.Timeout)
 	s.Connector.SetLogger(s.logger)
 	s.Connector.SetMaxResponseSize(s.maxResponseSize)
+
+	if s.httpClient != nil {
+		s.Connector.SetHTTPClient(s.httpClient)
+	} else if s.tlsConfig != nil {
+		s.Connector.SetTLSConfig(s.tlsConfig)
+	}
 	s.session = session.New(s.Connector, "")
 
 	if rawToken != "" {

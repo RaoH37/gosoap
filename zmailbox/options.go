@@ -1,7 +1,9 @@
 package zmailbox
 
 import (
+	"crypto/tls"
 	"log/slog"
+	"net/http"
 	"time"
 )
 
@@ -42,6 +44,27 @@ func New(url string, opts ...ZMailboxOption) *ZMailbox {
 func WithLogger(logger *slog.Logger) ZMailboxOption {
 	return func(client *ZMailbox) {
 		client.logger = logger
+	}
+}
+
+// WithTLSConfig sets the TLS settings of the client, for example RootCAs to
+// trust an internal certificate authority while keeping the certificate
+// verification. It takes precedence over WithInsecureMode, and is ignored
+// when WithHTTPClient is used. The config is copied.
+func WithTLSConfig(config *tls.Config) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.tlsConfig = config
+	}
+}
+
+// WithHTTPClient makes the client send its requests with httpClient, used as
+// is: its transport and TLS settings replace those of WithInsecureMode and
+// WithTLSConfig. WithTimeout still applies to each call, through its context.
+// It lets the caller share a connection pool, use a proxy or close the idle
+// connections.
+func WithHTTPClient(httpClient *http.Client) ZMailboxOption {
+	return func(client *ZMailbox) {
+		client.httpClient = httpClient
 	}
 }
 

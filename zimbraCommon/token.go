@@ -2,7 +2,6 @@ package zimbraCommon
 
 import (
 	"encoding/hex"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -44,18 +43,63 @@ func (t *Token) parseMetadata() {
 	if err != nil {
 		return
 	}
-	decodedStr := string(decodedBytes)
 
-	parts := strings.Split(decodedStr, ";")
+	if metadata, ok := parseTokenMetadata(string(decodedBytes)); ok {
+		t.metadata = metadata
+	}
+}
 
-	re := regexp.MustCompile(`=\d+:`)
+// parseTokenMetadata decodes the token data, a sequence of length-prefixed
+// entries "key=length:value;" in which the value may itself hold ";", "=" or
+// ":". It reports false, with no metadata, when data is malformed.
+func parseTokenMetadata(data string) (map[string]string, bool) {
+	metadata := make(map[string]string)
 
-	for _, part := range parts {
-		kv := re.Split(part, 2)
-		if len(kv) == 2 {
-			t.metadata[kv[0]] = kv[1]
+	for data != "" {
+		eq := strings.IndexByte(data, '=')
+		if eq <= 0 {
+			return nil, false
+		}
+
+		key := data[:eq]
+		data = data[eq+1:]
+
+		colon := strings.IndexByte(data, ':')
+		if colon <= 0 || !isDigits(data[:colon]) {
+			return nil, false
+		}
+
+		length, err := strconv.Atoi(data[:colon])
+		if err != nil || length > len(data)-colon-1 {
+			return nil, false
+		}
+
+		data = data[colon+1:]
+		metadata[key] = data[:length]
+		data = data[length:]
+
+		if data == "" {
+			break
+		}
+
+		if data[0] != ';' {
+			return nil, false
+		}
+
+		data = data[1:]
+	}
+
+	return metadata, true
+}
+
+func isDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
 		}
 	}
+
+	return true
 }
 
 func (t *Token) ZimbraID() string {

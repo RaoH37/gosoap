@@ -2,8 +2,10 @@ package zadmin
 
 import (
 	"context"
+	"crypto/tls"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -84,6 +86,27 @@ func WithLogger(logger *slog.Logger) ZAdminOption {
 	}
 }
 
+// WithTLSConfig sets the TLS settings of the client, for example RootCAs to
+// trust an internal certificate authority while keeping the certificate
+// verification. It takes precedence over WithInsecureMode, and is ignored
+// when WithHTTPClient is used. The config is copied.
+func WithTLSConfig(config *tls.Config) ZAdminOption {
+	return func(client *ZAdmin) {
+		client.tlsConfig = config
+	}
+}
+
+// WithHTTPClient makes the client send its requests with httpClient, used as
+// is: its transport and TLS settings replace those of WithInsecureMode and
+// WithTLSConfig. WithTimeout still applies to each call, through its context.
+// It lets the caller share a connection pool, use a proxy or close the idle
+// connections.
+func WithHTTPClient(httpClient *http.Client) ZAdminOption {
+	return func(client *ZAdmin) {
+		client.httpClient = httpClient
+	}
+}
+
 // WithMaxResponseSize bounds the size of the response bodies, faults
 // included, to maxBytes. A larger response makes the call fail with an error
 // wrapping zimbraConnector.ErrResponseTooLarge. There is no limit by default.
@@ -132,6 +155,8 @@ type ZAdmin struct {
 	debug                bool
 	logger               *slog.Logger
 	maxResponseSize      int64
+	tlsConfig            *tls.Config
+	httpClient           *http.Client
 	retryWaitingDuration time.Duration
 	userAgent            string
 	timeout              time.Duration
@@ -167,6 +192,12 @@ func (s *ZAdmin) newConnector() *zimbraConnector.Connector {
 	connector := zimbraConnector.NewConnector(s.url, s.insecure, s.userAgent, s.debug, s.timeout)
 	connector.SetLogger(s.logger)
 	connector.SetMaxResponseSize(s.maxResponseSize)
+
+	if s.httpClient != nil {
+		connector.SetHTTPClient(s.httpClient)
+	} else if s.tlsConfig != nil {
+		connector.SetTLSConfig(s.tlsConfig)
+	}
 
 	return connector
 }
