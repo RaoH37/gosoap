@@ -340,6 +340,39 @@ func TestAddDistributionListMemberRequest(t *testing.T) {
 	}
 }
 
+func TestCheckRightRequest(t *testing.T) {
+	zcs := newTestAdmin(t)
+
+	accountName := env(t, "GOSOAP_ACCOUNT_NAME")
+	grantee := zimbraAdmin.RightGrantee{Type: zimbraAdmin.RightGranteeUser, By: zimbraCommon.NAME, Value: accountName}
+
+	resp, err := zcs.CheckRightRequest(
+		zimbraAdmin.RightTarget{Type: zimbraAdmin.RightTargetAccount, By: zimbraCommon.NAME, Value: accountName},
+		grantee,
+		zimbraAdmin.RightSendAs,
+	)
+
+	if err != nil {
+		t.Fatalf("account target: %v", err)
+	}
+
+	t.Logf("sendAs on %s: allow=%v via=%+v", accountName, resp.Content.Allow, resp.Content.Via)
+
+	dlName := env(t, "GOSOAP_DL_NAME")
+
+	resp, err = zcs.CheckRightRequest(
+		zimbraAdmin.RightTarget{Type: zimbraAdmin.RightTargetDistributionList, By: zimbraCommon.NAME, Value: dlName},
+		grantee,
+		zimbraAdmin.RightSendAsDistList,
+	)
+
+	if err != nil {
+		t.Fatalf("distribution list target: %v", err)
+	}
+
+	t.Logf("sendAsDistList on %s: allow=%v via=%+v", dlName, resp.Content.Allow, resp.Content.Via)
+}
+
 func TestCopyCosRequest(t *testing.T) {
 	zcs := newTestAdmin(t)
 

@@ -561,3 +561,17 @@ func NewGetDistributionListMembershipRequest(by zimbraCommon.ByNode, limit int, 
 		},
 	}, GetDistributionListMembershipResponse{}
 }
+
+// NewCheckRightRequest checks whether grantee has right on target. attrs are
+// only needed for rights on attributes.
+func NewCheckRightRequest(target RightTarget, grantee RightGrantee, right string, attrs ...zimbraCommon.AttrNode) (*CheckRightRequest, CheckRightResponse) {
+	return &CheckRightRequest{
+		Content: CheckRightRequestContent{
+			Urn:     Urn,
+			Target:  target,
+			Grantee: grantee,
+			Right:   zimbraCommon.ContentString{Content: right},
+			Attrs:   attrs,
+		},
+	}, CheckRightResponse{}
+}
