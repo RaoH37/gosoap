@@ -26,8 +26,9 @@ const (
 type RightGranteeType string
 
 const (
-	// RightGranteeUser is an account. It is the grantee type expected by
-	// CheckRightRequest.
+	// RightGranteeUser is an account. It is the only grantee type accepted by
+	// CheckRightRequest: the server rejects the others (for example "grp")
+	// with an "invalid grantee type" fault.
 	RightGranteeUser RightGranteeType = "usr"
 )
 
@@ -84,15 +85,22 @@ type CheckRightResponseContent struct {
 
 // CheckRightVia describes the grant behind a CheckRightResponse.
 type CheckRightVia struct {
-	Target  CheckRightViaNode          `json:"target"`
-	Grantee CheckRightViaNode          `json:"grantee"`
-	Right   zimbraCommon.ContentString `json:"right"`
+	Target  CheckRightViaNode  `json:"target"`
+	Grantee CheckRightViaNode  `json:"grantee"`
+	Right   CheckRightViaRight `json:"right"`
 }
 
 // CheckRightViaNode is a typed entry ({"type": ..., "_content": ...}).
 type CheckRightViaNode struct {
 	Type  string `json:"type"`
 	Value string `json:"_content"`
+}
+
+// CheckRightViaRight is the right of the grant behind a CheckRightResponse.
+type CheckRightViaRight struct {
+	Value string `json:"_content"`
+	// Deny is true when the grant is a negative one, denying the right.
+	Deny zimbraCommon.ZBool `json:"deny,omitempty"`
 }
 
 // UnmarshalJSON accepts via, and each of its nodes, either as an object or as
