@@ -89,10 +89,10 @@ func TestCheckRightResponseVia(t *testing.T) {
 			`"target":{"type":"account","_content":"shared@example.com"},` +
 			`"grantee":{"type":"usr","_content":"user@example.com"},` +
 			`"right":{"_content":"sendAs"}}}`,
-		"arrays": `{"allow":"1","via":[{` +
+		"arrays with deny": `{"allow":"1","via":[{` +
 			`"target":[{"type":"account","_content":"shared@example.com"}],` +
 			`"grantee":[{"type":"usr","_content":"user@example.com"}],` +
-			`"right":[{"_content":"sendAs"}]}]}`,
+			`"right":[{"_content":"sendAs","deny":false}]}]}`,
 	}
 
 	for name, body := range tests {
@@ -116,12 +116,37 @@ func TestCheckRightResponseVia(t *testing.T) {
 			want := zimbraAdmin.CheckRightVia{
 				Target:  zimbraAdmin.CheckRightViaNode{Type: "account", Value: "shared@example.com"},
 				Grantee: zimbraAdmin.CheckRightViaNode{Type: "usr", Value: "user@example.com"},
-				Right:   zimbraCommon.ContentString{Content: "sendAs"},
+				Right:   zimbraAdmin.CheckRightViaRight{Value: "sendAs"},
 			}
 			if resp.Content.Via == nil || *resp.Content.Via != want {
 				t.Errorf("via = %+v, want %+v", resp.Content.Via, want)
 			}
 		})
+	}
+}
+
+func TestCheckRightResponseDeny(t *testing.T) {
+	zcs, srv := newTestAdmin(t)
+	srv.Reply("CheckRightRequest", `{"allow":false,"via":[{`+
+		`"target":[{"type":"account","_content":"shared@example.com"}],`+
+		`"grantee":[{"type":"usr","_content":"user@example.com"}],`+
+		`"right":[{"_content":"sendAs","deny":true}]}]}`)
+
+	resp, err := zcs.CheckRightRequest(
+		zimbraAdmin.RightTarget{Type: zimbraAdmin.RightTargetAccount, By: zimbraCommon.NAME, Value: "shared@example.com"},
+		zimbraAdmin.RightGrantee{Type: zimbraAdmin.RightGranteeUser, By: zimbraCommon.NAME, Value: "user@example.com"},
+		zimbraAdmin.RightSendAs,
+	)
+	if err != nil {
+		t.Fatalf("CheckRightRequest: %v", err)
+	}
+
+	if resp.Content.Allow {
+		t.Error("expected allow to be false")
+	}
+
+	if resp.Content.Via == nil || !resp.Content.Via.Right.Deny || resp.Content.Via.Right.Value != "sendAs" {
+		t.Errorf("unexpected via: %+v", resp.Content.Via)
 	}
 }
 
