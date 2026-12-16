@@ -238,23 +238,72 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 		return fmt.Errorf("failed to encode envelope: %w", err)
 	}
 
+	targetURL := fmt.Sprintf("%s/%s", connector.url, soapRequestName)
+
+	header := http.Header{}
+	header.Set("SOAPAction", soapRequestName)
+
+	return connector.send(ctx, http.MethodPost, targetURL, &buf, header, func(res *http.Response) error {
+		if res.StatusCode != http.StatusOK {
+			return connector.handleFault(ctx, soapRequestName, res)
+		}
+
+		bodyReader := connector.limitBody(res.Body)
+		if logger := connector.debugLogger(ctx); logger != nil {
+			raw, err := io.ReadAll(bodyReader)
+			if err != nil {
+				return fmt.Errorf("failed to read response: %w", err)
+			}
+
+			logger.LogAttrs(ctx, slog.LevelDebug, "soap response",
+				slog.String("request", soapRequestName),
+				slog.Int("status", res.StatusCode),
+				slog.String("body", redactBody(raw)))
+
+			bodyReader = bytes.NewReader(raw)
+		}
+
+		respEnvelope := Envelope{Body: response}
+		if err := json.NewDecoder(bodyReader).Decode(&respEnvelope); err != nil {
+			return fmt.Errorf("failed to unmarshal response: %w", err)
+		}
+
+		// The decoder stops after the JSON value: with a size limit, the rest of
+		// the body is read through the limit, so that an oversized response is
+		// always rejected and the connection can be reused.
+		if connector.maxResponseSize.Load() > 0 {
+			if _, err := io.Copy(io.Discard, bodyReader); err != nil {
+				return fmt.Errorf("failed to read response: %w", err)
+			}
+		}
+
+		return nil
+	})
+}
+
+// send sends an HTTP request bounded by the connector timeout, then passes
+// the response to handle. header is added to the default headers
+// (Content-Type and User-Agent), which it may override. The response body is
+// drained and closed once handle returns.
+func (connector *Connector) send(ctx context.Context, method string, targetURL string, body io.Reader, header http.Header, handle func(*http.Response) error) error {
 	if connector.timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, connector.timeout)
 		defer cancel()
 	}
 
-	targetURL := fmt.Sprintf("%s/%s", connector.url, soapRequestName)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, &buf)
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, body)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	req.Header.Set("SOAPAction", soapRequestName)
 	if connector.userAgent != "" {
 		req.Header.Set("User-Agent", connector.userAgent)
+	}
+
+	for key, values := range header {
+		req.Header[http.CanonicalHeaderKey(key)] = values
 	}
 
 	res, err := connector.client.Load().Do(req)
@@ -266,40 +315,7 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 		_ = res.Body.Close()
 	}()
 
-	if res.StatusCode != http.StatusOK {
-		return connector.handleFault(ctx, soapRequestName, res)
-	}
-
-	bodyReader := connector.limitBody(res.Body)
-	if logger := connector.debugLogger(ctx); logger != nil {
-		raw, err := io.ReadAll(bodyReader)
-		if err != nil {
-			return fmt.Errorf("failed to read response: %w", err)
-		}
-
-		logger.LogAttrs(ctx, slog.LevelDebug, "soap response",
-			slog.String("request", soapRequestName),
-			slog.Int("status", res.StatusCode),
-			slog.String("body", redactBody(raw)))
-
-		bodyReader = bytes.NewReader(raw)
-	}
-
-	respEnvelope := Envelope{Body: response}
-	if err := json.NewDecoder(bodyReader).Decode(&respEnvelope); err != nil {
-		return fmt.Errorf("failed to unmarshal response: %w", err)
-	}
-
-	// The decoder stops after the JSON value: with a size limit, the rest of
-	// the body is read through the limit, so that an oversized response is
-	// always rejected and the connection can be reused.
-	if connector.maxResponseSize.Load() > 0 {
-		if _, err := io.Copy(io.Discard, bodyReader); err != nil {
-			return fmt.Errorf("failed to read response: %w", err)
-		}
-	}
-
-	return nil
+	return handle(res)
 }
 
 func (connector *Connector) handleFault(ctx context.Context, soapRequestName string, res *http.Response) error {

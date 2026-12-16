@@ -17,11 +17,12 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 
 | Couche | Paquets | Rôle |
 |---|---|---|
-| Transport | `zimbraConnector` | Enveloppe SOAP, en-tête (`HeaderContext`), envoi HTTP, décodage des `Fault` |
+| Transport | `zimbraConnector` | Enveloppe SOAP, en-tête (`HeaderContext`), envoi HTTP, décodage des `Fault` ; appels REST (`InvokeREST`) |
 | Types partagés | `zimbraCommon` | Nœuds communs (`ByNode`, `AttrsNode`, `ZBool`…), `Token` |
 | Requêtes/réponses | `zimbraAdmin`, `zimbraAccount`, `zimbraMail` | Structs et builders `NewXxxRequest()` par namespace (`urn:zimbraAdmin`, `urn:zimbraAccount`, `urn:zimbraMail`) |
 | Clients | `zadmin` (admin, port 7071), `zmailbox` (utilisateur) | Méthodes publiques `XxxRequest(...)` |
-| Interne | `internal/session`, `internal/testutil` | État d'authentification partagé ; faux serveur SOAP pour les tests |
+| Client REST | `cstorage` (Carbonio Services Storage, proxy port 6071) | Quotas des comptes et des COS, types dans le paquet |
+| Interne | `internal/session`, `internal/testutil` | État d'authentification partagé ; faux serveurs SOAP (`NewServer`) et REST (`NewRESTServer`) pour les tests |
 
 - Création des clients : `zadmin.NewZAdmin(url, login, password, opts...)` et `zmailbox.New(url, opts...)`. `NewZMailbox` est déprécié.
 - Erreurs : un `*zimbraConnector.Fault` expose le code Zimbra (`Code()`, ex. `account.NO_SUCH_ACCOUNT`). Côté appelant, utiliser `zimbraConnector.FaultCode(err)` ou `IsFault(err, code)`.
@@ -63,8 +64,8 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 - **Tests unitaires** (`*_internal_test.go`, `zimbraConnector/connector_test.go`) :
   - ils utilisent `net/http/httptest` et ne dépendent d'aucun serveur ;
   - toute logique qui ne dépend pas d'un vrai Zimbra doit en avoir : connecteur, builders, construction d'URL, `Fault`, `WithContext`.
-- **Tests d'intégration** (`zadmin_test.go`, `zmailbox_test.go`) :
-  - ils tournent contre un vrai serveur et sont ignorés si les variables d'environnement manquent : `GOSOAP_URL`, `GOSOAP_LOGIN`, `GOSOAP_PWD` ou `GOSOAP_TOKEN`, `GOSOAP_DOMAIN_NAME`, `GOSOAP_ACCOUNT_NAME`, `GOSOAP_DL_NAME`, `GOSOAP_RES_NAME`, `GOSOAP_SERVER_NAME`, `GOSOAP_SERVER_ID` ;
+- **Tests d'intégration** (`zadmin_test.go`, `zmailbox_test.go`, `cstorage_test.go`) :
+  - ils tournent contre un vrai serveur et sont ignorés si les variables d'environnement manquent : `GOSOAP_URL`, `GOSOAP_STORAGE_URL` (proxy, pour `cstorage`), `GOSOAP_LOGIN`, `GOSOAP_PWD` ou `GOSOAP_TOKEN`, `GOSOAP_DOMAIN_NAME`, `GOSOAP_ACCOUNT_NAME`, `GOSOAP_DL_NAME`, `GOSOAP_RES_NAME`, `GOSOAP_SERVER_NAME`, `GOSOAP_SERVER_ID` ;
   - les objets créés utilisent le préfixe `unittest.` et doivent être supprimés en fin de test ;
   - ne lance jamais ces tests sans me le demander : ils modifient un vrai serveur.
 
