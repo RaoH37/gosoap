@@ -1,8 +1,9 @@
 # gosoap
 
-Go SDK for the Zimbra and Carbonio SOAP APIs (admin and user).
+Go SDK for the Zimbra and Carbonio SOAP APIs (admin and user), and for the
+Carbonio Services Storage quota API.
 
-Requests are sent as SOAP serialized in JSON.
+SOAP requests are sent as SOAP serialized in JSON.
 
 ## Installation
 
@@ -16,9 +17,10 @@ go get github.com/RaoH37/gosoap/v2
 |---|---|
 | `zadmin` | Admin client (port 7071) |
 | `zmailbox` | User (mailbox) client |
+| `cstorage` | Carbonio Services Storage client (quotas, REST) |
 | `zimbraAdmin`, `zimbraAccount`, `zimbraMail` | Request and response types, per SOAP namespace |
 | `zimbraCommon` | Shared nodes (`ByNode`, `AttrsNode`, `ZBool`…) and `Token` |
-| `zimbraConnector` | Transport and SOAP `Fault` handling |
+| `zimbraConnector` | SOAP and REST transport, SOAP `Fault` handling |
 
 ## Admin client
 
@@ -90,6 +92,33 @@ for _, m := range resp.Content.Messages {
 	fmt.Println(m.ID, m.Subject)
 }
 ```
+
+## Carbonio storage quotas
+
+Carbonio no longer enforces `zimbraMailQuota`: the quota of accounts and
+classes of service is held by the Services Storage service, reached through
+the proxy (port 6071 by default). The calls need the admin token of a real
+admin account; the token of the `zimbra` user is refused.
+
+```go
+storage := cstorage.New("https://proxy.domain.tld:6071", cstorage.WithToken(admin.GetToken()))
+
+quota, err := storage.GetAccountQuota(accountID) // zimbraId
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(quota.Total.Used, quota.Total.ComputedLimit.Source, quota.Total.ComputedLimit.Value)
+
+err = storage.SetAccountQuota(accountID, cstorage.Limited(10<<30)) // bytes, > 0
+err = storage.SetCosQuota(cosID, cstorage.Unlimited())
+err = storage.ResetAccountQuota(accountID) // inherit the limit of the COS
+err = storage.ResetCosQuota(cosID)         // inherit the global limit
+```
+
+Unlike `zimbraMailQuota`, 0 does not mean unlimited: a limit must be greater
+than 0, and `Unlimited()` is a distinct type. An HTTP error is returned as a
+`*cstorage.Error`. Note that the service answers 401 both to an invalid token
+and to an unknown account, and does not check that a COS exists.
 
 ## Errors
 
