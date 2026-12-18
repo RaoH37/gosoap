@@ -95,6 +95,10 @@ func WithDebugMode() ZMailboxOption {
 }
 
 // WithRetryWaitingDuration sets the waiting duration between retries.
+//
+// Deprecated: the client never retries a call, so this option has no
+// effect. Retry in the application if needed: replaying a call that is not
+// idempotent, such as SendMsgRequest, could duplicate its effect.
 func WithRetryWaitingDuration(duration time.Duration) ZMailboxOption {
 	return func(client *ZMailbox) {
 		client.RetryWaitingDuration = duration
