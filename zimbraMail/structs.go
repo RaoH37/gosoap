@@ -52,6 +52,21 @@ type FolderResponse struct {
 	Links         []LinkResponse   `json:"link"`
 	// SearchFolders holds the search folders (saved searches) of the folder.
 	SearchFolders []SearchFolderResponse `json:"search"`
+	// Count is the number of items in the folder (subfolders excluded).
+	Count int `json:"n"`
+	// ImapModSeq is the highest modified sequence of the items of the folder.
+	// It changes whenever an item enters or leaves the folder, or when the
+	// flags, tags or read state of one of its items change: comparing it with
+	// the value of a previous call tells whether the folder content changed.
+	// It does not require IMAP access to be enabled on the account.
+	ImapModSeq int `json:"i4ms"`
+	// ImapUIDNext is the next IMAP UID of the folder. It changes whenever an
+	// item enters the folder.
+	ImapUIDNext int `json:"i4next"`
+	// ModifiedSequence and Revision change with the metadata of the folder
+	// itself (rename, move, color...), not with its content.
+	ModifiedSequence int `json:"ms"`
+	Revision         int `json:"rev"`
 }
 
 type AclNode struct {
@@ -74,6 +89,10 @@ type LinkResponse struct {
 	UnRead        int                `json:"u,omitempty"`
 	View          string             `json:"view,omitempty"`
 	Size          int                `json:"s,omitempty"`
+	// ModifiedSequence and Revision change with the metadata of the
+	// mountpoint itself. The content of the remote folder is not tracked.
+	ModifiedSequence int `json:"ms"`
+	Revision         int `json:"rev"`
 }
 
 type CreateFolderRequest struct {
@@ -419,6 +438,16 @@ type MessageInfo struct {
 	// Flags is a string of flag characters, e.g. "ua" (unread, attachment).
 	Flags    string `json:"f"`
 	TagNames string `json:"tn"`
+	// Tags is a comma-separated list of tag ids. SearchRequest only returns
+	// it with ResultModeModseq.
+	Tags string `json:"t"`
+	// ModifiedSequence changes whenever the message metadata change (folder,
+	// flags, tags, read state). SearchRequest only returns it with
+	// ResultModeModseq.
+	ModifiedSequence int `json:"ms"`
+	// Revision changes when the message content changes, e.g. a draft saved
+	// again.
+	Revision int `json:"rev"`
 	// Date is the received date in milliseconds since the epoch.
 	Date int64 `json:"d"`
 	Size int64 `json:"s"`
