@@ -40,6 +40,9 @@ const (
 	ResultModeNormal = "NORMAL"
 	// ResultModeIDs returns only the item ids, in SearchResponse hits.
 	ResultModeIDs = "IDS"
+	// ResultModeModseq returns the full items, with their modified sequence
+	// (MessageInfo.ModifiedSequence) and tag ids (MessageInfo.Tags).
+	ResultModeModseq = "MODSEQ"
 )
 
 // Recipient modes (recip attribute of SearchRequest): which addresses are
@@ -88,6 +91,23 @@ func InFolderQuery(folderIDs ...string) string {
 	}
 
 	return strings.Join(parts, " OR ")
+}
+
+// ModifiedSinceQuery returns a search query matching the items whose
+// modified sequence is greater than modseq, e.g. "modseq:>12345": the items
+// created, moved in, or whose flags, tags or read state changed since then.
+// Items that left the folders searched, or were deleted, are not returned;
+// compare the item ids (ResultModeIDs) to detect them.
+//
+// Combine it with InFolderQuery, in parentheses when several folders are
+// given:
+//
+//	query := "(" + InFolderQuery("2", "5") + ") " + ModifiedSinceQuery(modseq)
+//
+// Use ResultModeModseq to get the modified sequence of each message, and
+// FolderResponse.ImapModSeq as the next value of modseq.
+func ModifiedSinceQuery(modseq int) string {
+	return fmt.Sprintf("modseq:>%d", modseq)
 }
 
 type SearchResponse struct {

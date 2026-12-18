@@ -93,6 +93,24 @@ for _, m := range resp.Content.Messages {
 }
 ```
 
+### Detecting changes
+
+`FolderResponse.ImapModSeq` changes whenever a message enters or leaves a
+folder, or when its flags, tags or read state change. Keep it between two
+`GetFolderRequest` calls, then fetch only what changed:
+
+```go
+query := zimbraMail.InFolderQuery("2") + " " + zimbraMail.ModifiedSinceQuery(lastModSeq)
+
+resp, err := mbox.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 1000, query,
+	func(req *zimbraMail.SearchRequest) {
+		req.Content.ResultMode = zimbraMail.ResultModeModseq // fills m.ModifiedSequence
+	})
+```
+
+Messages that left the folder are not returned: compare the ids of the folder
+(`ResultModeIDs`) to detect them. The server caps `limit` at 1000.
+
 ## Carbonio storage quotas
 
 Carbonio no longer enforces `zimbraMailQuota`: the quota of accounts and

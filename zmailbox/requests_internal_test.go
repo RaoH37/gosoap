@@ -960,6 +960,70 @@ func TestGetFolderRequestOptions(t *testing.T) {
 	}
 }
 
+// TestGetFolderRequestChangeIndicators decodes the change indicators of a
+// GetFolderResponse captured on Carbonio (CE 202610).
+func TestGetFolderRequestChangeIndicators(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetFolderRequest", `{"folder":[{"id":"1","name":"USER_ROOT","absFolderPath":"/","l":"11","rev":1,"ms":1,"n":0,"s":0,"i4ms":1,"i4next":2,
+		"folder":[
+			{"id":"6","name":"Drafts","absFolderPath":"/Drafts","l":"1","view":"message","rev":1,"ms":1,"n":1,"u":1,"s":688,"i4ms":3769,"i4next":307},
+			{"id":"300","name":"Restored","absFolderPath":"/Restored","l":"1","view":"message","rev":3727,"ms":3727,"n":0,"s":0,"i4ms":3727,"i4next":301}
+		],
+		"link":[{"id":"258","name":"Calendar of other","l":"1","view":"appointment","rev":6,"ms":149,"zid":"a8d8a6de-d579-4090-a757-1729f97952c4","rid":10}]}]}`)
+
+	resp, err := zm.GetFolderRequest("")
+	if err != nil {
+		t.Fatalf("GetFolderRequest: %v", err)
+	}
+
+	root := resp.Content.Folders[0]
+	if len(root.Folders) != 2 || len(root.Links) != 1 {
+		t.Fatalf("unexpected tree: %+v", root)
+	}
+
+	drafts := root.Folders[0]
+	if drafts.Count != 1 || drafts.UnRead != 1 || drafts.Size != 688 || drafts.ImapModSeq != 3769 || drafts.ImapUIDNext != 307 ||
+		drafts.ModifiedSequence != 1 || drafts.Revision != 1 {
+		t.Errorf("unexpected Drafts indicators: %+v", drafts)
+	}
+
+	if restored := root.Folders[1]; restored.ModifiedSequence != 3727 || restored.Revision != 3727 {
+		t.Errorf("unexpected folder metadata versions: %+v", restored)
+	}
+
+	if link := root.Links[0]; link.ModifiedSequence != 149 || link.Revision != 6 || link.RemoteID != 10 {
+		t.Errorf("unexpected link: %+v", link)
+	}
+}
+
+// TestSearchRequestModifiedSince searches the messages modified in a folder
+// since a modified sequence, with ResultModeModseq; the reply is shaped like
+// the one of Carbonio (CE 202610).
+func TestSearchRequestModifiedSince(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SearchRequest", `{"sortBy":"dateDesc","offset":0,"more":false,"m":[{"id":"306","l":"6","cid":"-306","d":1797617361000,"s":255,"f":"suf","t":"303","tn":"Archiver","rev":3766,"ms":3769,"su":"Draft","fr":"capture","sf":"1797617361000","meta":[{}]}]}`)
+
+	query := zimbraMail.InFolderQuery("6") + " " + zimbraMail.ModifiedSinceQuery(3768)
+
+	resp, err := zm.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 100, query, func(req *zimbraMail.SearchRequest) {
+		req.Content.ResultMode = zimbraMail.ResultModeModseq
+	})
+	if err != nil {
+		t.Fatalf("SearchRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","types":"message","limit":100,"query":"inid:\"6\" modseq:>3768","resultMode":"MODSEQ"}`)
+
+	if len(resp.Content.Messages) != 1 {
+		t.Fatalf("unexpected response: %+v", resp.Content)
+	}
+
+	m := resp.Content.Messages[0]
+	if m.ID != "306" || m.ModifiedSequence != 3769 || m.Revision != 3766 || m.Tags != "303" || m.TagNames != "Archiver" || m.Flags != "suf" {
+		t.Errorf("unexpected message: %+v", m)
+	}
+}
+
 func TestSearchRequestOptionsAndMessages(t *testing.T) {
 	zm, srv := newTestMailbox(t)
 	srv.Reply("SearchRequest", `{"sortBy":"dateDesc","offset":0,"more":true,"m":[{"id":"300","l":"2","d":1700000000000,"s":1234,"f":"u","tn":"work","su":"Report","fr":"Please find","mid":"<abc@example.com>","sf":"1700000000000","e":[{"t":"f","a":"alice@example.com","p":"Alice"}]}]}`)
