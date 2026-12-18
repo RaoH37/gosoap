@@ -26,6 +26,7 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 
 - Création des clients : `zadmin.NewZAdmin(url, login, password, opts...)` et `zmailbox.New(url, opts...)`. `NewZMailbox` est déprécié.
 - Erreurs : un `*zimbraConnector.Fault` expose le code Zimbra (`Code()`, ex. `account.NO_SUCH_ACCOUNT`). Côté appelant, utiliser `zimbraConnector.FaultCode(err)` ou `IsFault(err, code)`.
+- Session SOAP (`zmailbox.WithSoapSession`) : l'état (ID, dernier `seq`) vit dans un `zimbraConnector.SessionTracker` branché sur le connecteur ; il complète l'en-tête de chaque appel et lit l'en-tête de réponse. Les appels de session envoient aussi le cookie `ZM_AUTH_TOKEN`, sans lequel le proxy Carbonio ne route pas vers le bon serveur et aucune session n'est créée.
 - Actions mail (`ItemAction`, `MsgAction`, `FolderAction`…) : réutilise `zimbraMail.ActionSelector`, en l'embarquant dans le sélecteur propre à la requête. Les opérations négatives s'écrivent `op.Not()` (`!read`).
   Un sélecteur qui embarque `ActionSelector` redéfinit ses méthodes `With*` pour renvoyer son propre type (voir `FolderActionSelector`).
 
@@ -54,6 +55,7 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 - `context.Context` : ne change pas les signatures publiques.
   - Le contexte passe en interne via `Connector.InvokeContext(ctx, …)`. L'appelant le fournit avec `client.WithContext(ctx)`, qui renvoie une copie du client.
   - Toute méthode client appelle `InvokeContext(s.context(), …)`, jamais `Invoke` directement.
+    Seule exception : un appel qui dure légitimement plus que le timeout du client (`NoOpRequest` avec `wait`) utilise `InvokeContextTimeout(s.context(), timeout, …)`.
 - Concurrence : un client doit pouvoir être utilisé depuis plusieurs goroutines. Tout état partagé et modifiable (comme l'en-tête du connecteur) doit être protégé.
 - Sécurité :
   - ne jamais journaliser de mot de passe, de token ou de clé de preauth ;

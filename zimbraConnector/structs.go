@@ -23,6 +23,24 @@ type HeaderContext struct {
 	UserAgent *zimbraCommon.NameNode `json:"userAgent,omitzero"`
 	Account   *zimbraCommon.ByNode   `json:"account,omitzero"`
 	ServerID  string                 `json:"targetServer,omitempty"`
+	// Session asks for a SOAP session ({} creates one) or references an
+	// existing one. It is set by the SessionTracker of the connector.
+	Session *SessionHeader `json:"session,omitzero"`
+	// Notify acknowledges the session notifications received so far.
+	Notify *NotifyHeader `json:"notify,omitzero"`
+}
+
+// SessionHeader is the "session" element of a request header context. An
+// empty value asks the server to create a session.
+type SessionHeader struct {
+	ID      string `json:"id,omitempty"`
+	Content string `json:"_content,omitempty"`
+}
+
+// NotifyHeader is the "notify" element of a request header context: Seq is
+// the sequence number of the last notification received.
+type NotifyHeader struct {
+	Seq int `json:"seq"`
 }
 
 type NameNode struct {

@@ -168,11 +168,33 @@ type FolderActionResponse struct {
 }
 
 type NoOpRequest struct {
-	Content zimbraCommon.UrnRequestContent `json:"NoOpRequest"`
+	Content NoOpRequestContent `json:"NoOpRequest"`
+}
+
+type NoOpRequestContent struct {
+	Urn string `json:"_jsns"`
+	// Wait blocks until the mailbox changes or Timeout expires. It requires
+	// a SOAP session (zmailbox.WithSoapSession).
+	Wait zimbraCommon.ZBool `json:"wait,omitzero"`
+	// Timeout of Wait in milliseconds. The server bounds it, by default to
+	// [30 s, 20 min], and uses 5 min when it is not set.
+	Timeout int64 `json:"timeout,omitempty"`
+	// LimitToOneBlocked ends any other NoOpRequest waiting for the same
+	// account, which then returns at once.
+	LimitToOneBlocked zimbraCommon.ZBool `json:"limitToOneBlocked,omitzero"`
+	// Delegate also wakes up on changes of the delegated mailboxes the session
+	// follows (server default: true).
+	Delegate *zimbraCommon.ZBool `json:"delegate,omitempty"`
 }
 
 type NoOpResponse struct {
-	Content struct{} `json:"NoOpResponse"`
+	Content NoOpResponseContent `json:"NoOpResponse"`
+}
+
+type NoOpResponseContent struct {
+	// WaitDisallowed is true when the server could not block (the wait was
+	// canceled on its side): the caller should poll instead of waiting.
+	WaitDisallowed zimbraCommon.ZBool `json:"waitDisallowed"`
 }
 
 type CreateMountpointRequest struct {

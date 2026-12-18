@@ -111,6 +111,39 @@ resp, err := mbox.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 1000,
 Messages that left the folder are not returned: compare the ids of the folder
 (`ResultModeIDs`) to detect them. The server caps `limit` at 1000.
 
+### Change notifications
+
+With `WithSoapSession`, the server reports the changes of the mailbox in the
+header of every response, and `NoOpRequest` can wait for them instead of
+polling. It works on Carbonio CE, without ActiveSync.
+
+```go
+mbox := zmailbox.New("https://server.domain.tld",
+	zmailbox.WithToken(token),
+	zmailbox.WithSoapSession(func(u zimbraMail.SessionUpdate) {
+		if u.Refresh != nil {
+			// new session: reload the folders
+		}
+		for _, n := range u.Notifications {
+			// n.Created, n.Modified (messages, folders, tags), n.Deleted.IDList()
+		}
+	}))
+
+for {
+	resp, err := mbox.WithContext(ctx).NoOpRequest(func(req *zimbraMail.NoOpRequest) {
+		req.Content.Wait = true
+		req.Content.Timeout = 300000 // ms, bounded by the server to [30 s, 20 min]
+	})
+	if err != nil || resp.Content.WaitDisallowed {
+		// back off, or poll GetFolderRequest
+	}
+}
+```
+
+The first call creates the session and answers at once with its refresh.
+Notifications are acknowledged on the next call; the handler only sees each
+of them once.
+
 ### Downloads and uploads
 
 Message contents, attachments and uploads go through the REST servlets of the

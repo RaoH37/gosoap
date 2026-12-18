@@ -44,7 +44,7 @@ func NewCreateFolderRequest(
 
 func NewNoOpRequest() (*NoOpRequest, NoOpResponse) {
 	return &NoOpRequest{
-		Content: zimbraCommon.UrnRequestContent{
+		Content: NoOpRequestContent{
 			Urn: Urn,
 		},
 	}, NoOpResponse{}
