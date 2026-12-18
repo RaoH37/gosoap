@@ -86,7 +86,9 @@ func (connector *Connector) SetTLSConfig(config *tls.Config) {
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	connector.client.Store(&http.Client{Transport: transport, Timeout: connector.timeout})
+	// No http.Client.Timeout: the connector timeout is applied to each call
+	// through its context, which lets OpenREST stream long downloads.
+	connector.client.Store(&http.Client{Transport: transport})
 }
 
 // SetHTTPClient makes the connector send its requests with client, which is

@@ -25,11 +25,25 @@ type RESTRequest struct {
 	// Header holds headers added to Content-Type and User-Agent, for example
 	// an authentication cookie. Headers are never written in debug traces.
 	Header http.Header
-	// Body is encoded in JSON when it is not nil.
+	// Body is encoded in JSON when it is not nil. It is used by InvokeREST
+	// only.
 	Body any
+	// BodyReader is sent as is, as a stream. It is used by OpenREST only;
+	// set the Content-Type in Header.
+	BodyReader io.Reader
+	// ContentLength is the size of BodyReader in bytes, when known. Otherwise
+	// the body is sent with the chunked transfer encoding, except for
+	// *bytes.Buffer, *bytes.Reader and *strings.Reader whose size is known.
+	ContentLength int64
+	// FromServerRoot appends Path to the root of the connector URL (scheme
+	// and host) instead of the full connector URL, e.g. for the
+	// /service/home and /service/upload servlets of a connector configured
+	// with .../service/soap.
+	FromServerRoot bool
 }
 
-// InvokeREST sends request to the connector URL followed by request.Path, and
+// InvokeREST sends request to the connector URL followed by request.Path
+// (see RESTRequest.FromServerRoot), and
 // decodes the JSON reply into response (which may be nil). A 204 status or a
 // nil response skips the decoding. A status outside 2xx returns an
 // *HTTPError. The connector timeout still applies on top of any deadline
@@ -37,6 +51,15 @@ type RESTRequest struct {
 func (connector *Connector) InvokeREST(ctx context.Context, request RESTRequest, response any) error {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+
+	if request.BodyReader != nil {
+		return errors.New("InvokeREST does not send RESTRequest.BodyReader: use OpenREST")
+	}
+
+	targetURL, err := connector.restURL(request)
+	if err != nil {
+		return err
 	}
 
 	var body io.Reader
@@ -58,7 +81,7 @@ func (connector *Connector) InvokeREST(ctx context.Context, request RESTRequest,
 			slog.String("body", redactBody(raw)))
 	}
 
-	return connector.send(ctx, request.Method, connector.url+request.Path, body, request.Header, func(res *http.Response) error {
+	return connector.send(ctx, request.Method, targetURL, body, request.Header, func(res *http.Response) error {
 		raw, err := io.ReadAll(connector.limitBody(res.Body))
 		if err != nil {
 			return fmt.Errorf("HTTP %d: failed to read response: %w", res.StatusCode, err)

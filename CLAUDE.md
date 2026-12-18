@@ -17,7 +17,7 @@ Les échanges se font en **SOAP sérialisé en JSON** (pas en XML), en POST sur 
 
 | Couche | Paquets | Rôle |
 |---|---|---|
-| Transport | `zimbraConnector` | Enveloppe SOAP, en-tête (`HeaderContext`), envoi HTTP, décodage des `Fault` ; appels REST (`InvokeREST`) |
+| Transport | `zimbraConnector` | Enveloppe SOAP, en-tête (`HeaderContext`), envoi HTTP, décodage des `Fault` ; appels REST (`InvokeREST` en JSON, `OpenREST` en flux) |
 | Types partagés | `zimbraCommon` | Nœuds communs (`ByNode`, `AttrsNode`, `ZBool`…), `Token` |
 | Requêtes/réponses | `zimbraAdmin`, `zimbraAccount`, `zimbraMail` | Structs et builders `NewXxxRequest()` par namespace (`urn:zimbraAdmin`, `urn:zimbraAccount`, `urn:zimbraMail`) |
 | Clients | `zadmin` (admin, port 7071), `zmailbox` (utilisateur) | Méthodes publiques `XxxRequest(...)` |
