@@ -12,6 +12,7 @@ import (
 	"github.com/RaoH37/gosoap/v2/internal/session"
 	"github.com/RaoH37/gosoap/v2/zimbraCommon"
 	"github.com/RaoH37/gosoap/v2/zimbraConnector"
+	"github.com/RaoH37/gosoap/v2/zimbraMail"
 )
 
 // NewZMailbox returns a client for the Zimbra user SOAP API.
@@ -89,6 +90,11 @@ type ZMailbox struct {
 	httpClient           *http.Client
 	session              *session.Session
 	ctx                  context.Context
+	soapSessionEnabled   bool
+	soapSessionHandler   func(zimbraMail.SessionUpdate)
+	// soapSession is the SOAP session state, shared with the copies returned
+	// by WithContext; nil without WithSoapSession.
+	soapSession *soapSession
 }
 
 // GetToken returns the current raw authentication token, or "" when none is set.
@@ -133,6 +139,12 @@ func (s *ZMailbox) BuildConnector() {
 		s.Connector.SetTLSConfig(s.tlsConfig)
 	}
 	s.session = session.New(s.Connector, "")
+
+	s.soapSession = nil
+	if s.soapSessionEnabled {
+		s.soapSession = &soapSession{token: s.session.RawToken, handler: s.soapSessionHandler}
+		s.Connector.SetSessionTracker(s.soapSession)
+	}
 
 	if rawToken != "" {
 		s.SetToken(rawToken)

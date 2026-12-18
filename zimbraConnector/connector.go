@@ -46,6 +46,8 @@ type Connector struct {
 	logger  atomic.Pointer[slog.Logger]
 	// maxResponseSize bounds the response bodies, in bytes; 0 means no limit.
 	maxResponseSize atomic.Int64
+	// tracker holds the SessionTracker set with SetSessionTracker, if any.
+	tracker atomic.Pointer[trackerHolder]
 }
 
 // maxDrainSize bounds what is read from an unconsumed response body before it
@@ -204,11 +206,24 @@ func (connector *Connector) Invoke(request interface{}, response interface{}) er
 // InvokeContext sends request and decodes the reply into response (which may be nil).
 // The connector timeout still applies on top of any deadline carried by ctx.
 func (connector *Connector) InvokeContext(ctx context.Context, request interface{}, response interface{}) error {
+	return connector.invoke(ctx, connector.timeout, request, response)
+}
+
+// InvokeContextTimeout is InvokeContext with timeout replacing the connector
+// timeout for this call only; 0 means no timeout. It is meant for calls that
+// legitimately last longer than the others, such as a NoOpRequest waiting
+// for notifications.
+func (connector *Connector) InvokeContextTimeout(ctx context.Context, timeout time.Duration, request interface{}, response interface{}) error {
+	return connector.invoke(ctx, timeout, request, response)
+}
+
+func (connector *Connector) invoke(ctx context.Context, timeout time.Duration, request interface{}, response interface{}) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 
-	envelope := connector.buildEnvelope(request)
+	tracker := connector.sessionTracker()
+	envelope, httpHeader := connector.buildEnvelope(request, tracker)
 	soapRequestName := getSoapRequestName(request)
 
 	if logger := connector.debugLogger(ctx); logger != nil {
@@ -223,18 +238,58 @@ func (connector *Connector) InvokeContext(ctx context.Context, request interface
 			slog.String("body", body))
 	}
 
-	return connector.doRequest(ctx, soapRequestName, envelope, response)
+	return connector.doRequest(ctx, timeout, soapRequestName, envelope, httpHeader, tracker, response)
 }
 
-func (connector *Connector) buildEnvelope(request interface{}) Envelope {
+// buildEnvelope wraps request with the header context of the connector,
+// completed by the session state of tracker when not nil. It also returns
+// the HTTP headers asked by tracker.
+func (connector *Connector) buildEnvelope(request interface{}, tracker SessionTracker) (Envelope, http.Header) {
 	env := Envelope{Body: request}
-	if header := connector.header.Load(); header != nil {
+	header := connector.header.Load()
+
+	var httpHeader http.Header
+	if tracker != nil {
+		var withSession HeaderContext
+		if header != nil {
+			withSession = *header
+		} else {
+			withSession = HeaderContext{Urn: Urn}
+		}
+
+		withSession.Session, withSession.Notify, httpHeader = tracker.RequestContext()
+		header = &withSession
+	}
+
+	if header != nil {
 		env.Header = &Header{Content: header}
 	}
-	return env
+
+	return env, httpHeader
 }
 
-func (connector *Connector) doRequest(ctx context.Context, soapRequestName string, envelope Envelope, response interface{}) error {
+// responseEnvelope returns the envelope decoding a reply into body, and the
+// raw response header context when tracker is not nil.
+func responseEnvelope(body interface{}, tracker SessionTracker) (Envelope, *json.RawMessage) {
+	env := Envelope{Body: body}
+	if tracker == nil {
+		return env, nil
+	}
+
+	raw := new(json.RawMessage)
+	env.Header = &Header{Content: raw}
+
+	return env, raw
+}
+
+// reportContext passes the raw response header context to tracker.
+func reportContext(tracker SessionTracker, raw *json.RawMessage) {
+	if tracker != nil && raw != nil && len(*raw) > 0 && string(*raw) != "null" {
+		tracker.ResponseContext(*raw)
+	}
+}
+
+func (connector *Connector) doRequest(ctx context.Context, timeout time.Duration, soapRequestName string, envelope Envelope, httpHeader http.Header, tracker SessionTracker, response interface{}) error {
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(envelope); err != nil {
 		return fmt.Errorf("failed to encode envelope: %w", err)
@@ -242,12 +297,15 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 
 	targetURL := fmt.Sprintf("%s/%s", connector.url, soapRequestName)
 
-	header := http.Header{}
+	header := httpHeader.Clone()
+	if header == nil {
+		header = http.Header{}
+	}
 	header.Set("SOAPAction", soapRequestName)
 
-	return connector.send(ctx, http.MethodPost, targetURL, &buf, header, func(res *http.Response) error {
+	return connector.send(ctx, timeout, http.MethodPost, targetURL, &buf, header, func(res *http.Response) error {
 		if res.StatusCode != http.StatusOK {
-			return connector.handleFault(ctx, soapRequestName, res)
+			return connector.handleFault(ctx, soapRequestName, res, tracker)
 		}
 
 		bodyReader := connector.limitBody(res.Body)
@@ -265,10 +323,12 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 			bodyReader = bytes.NewReader(raw)
 		}
 
-		respEnvelope := Envelope{Body: response}
+		respEnvelope, rawContext := responseEnvelope(response, tracker)
 		if err := json.NewDecoder(bodyReader).Decode(&respEnvelope); err != nil {
 			return fmt.Errorf("failed to unmarshal response: %w", err)
 		}
+
+		reportContext(tracker, rawContext)
 
 		// The decoder stops after the JSON value: with a size limit, the rest of
 		// the body is read through the limit, so that an oversized response is
@@ -283,14 +343,14 @@ func (connector *Connector) doRequest(ctx context.Context, soapRequestName strin
 	})
 }
 
-// send sends an HTTP request bounded by the connector timeout, then passes
-// the response to handle. header is added to the default headers
+// send sends an HTTP request bounded by timeout (0: none), then passes the
+// response to handle. header is added to the default headers
 // (Content-Type and User-Agent), which it may override. The response body is
 // drained and closed once handle returns.
-func (connector *Connector) send(ctx context.Context, method string, targetURL string, body io.Reader, header http.Header, handle func(*http.Response) error) error {
-	if connector.timeout > 0 {
+func (connector *Connector) send(ctx context.Context, timeout time.Duration, method string, targetURL string, body io.Reader, header http.Header, handle func(*http.Response) error) error {
+	if timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, connector.timeout)
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 
@@ -320,7 +380,7 @@ func (connector *Connector) send(ctx context.Context, method string, targetURL s
 	return handle(res)
 }
 
-func (connector *Connector) handleFault(ctx context.Context, soapRequestName string, res *http.Response) error {
+func (connector *Connector) handleFault(ctx context.Context, soapRequestName string, res *http.Response, tracker SessionTracker) error {
 	raw, err := io.ReadAll(connector.limitBody(res.Body))
 	if err != nil {
 		return fmt.Errorf("HTTP %d: failed to read fault: %w", res.StatusCode, err)
@@ -333,13 +393,14 @@ func (connector *Connector) handleFault(ctx context.Context, soapRequestName str
 			slog.String("body", redactBody(raw)))
 	}
 
-	var faultEnv Envelope
 	fault := &Fault{}
-	faultEnv.Body = fault
+	faultEnv, rawContext := responseEnvelope(fault, tracker)
 
 	if err := json.Unmarshal(raw, &faultEnv); err != nil || fault.isEmpty() {
 		return newHTTPError(res.StatusCode, raw)
 	}
+
+	reportContext(tracker, rawContext)
 
 	return fault
 }

@@ -25,6 +25,8 @@ type Call struct {
 	Header json.RawMessage
 	// Body is the raw content of Body.<Name>, i.e. the request element.
 	Body json.RawMessage
+	// HTTPHeader holds the HTTP headers of the request.
+	HTTPHeader http.Header
 }
 
 // Decode unmarshals the request element into v.
@@ -86,6 +88,14 @@ func (s *Server) Reply(requestName string, content string) {
 	s.ReplyRaw(requestName, http.StatusOK, fmt.Sprintf(`{"Body":{%q:%s}}`, responseName, content))
 }
 
+// ReplyWithContext is Reply with context, the JSON of Header.context, added
+// to the response, e.g. `{"session":{"id":"12"}}`.
+func (s *Server) ReplyWithContext(requestName string, context string, content string) {
+	responseName := strings.TrimSuffix(requestName, "Request") + "Response"
+
+	s.ReplyRaw(requestName, http.StatusOK, fmt.Sprintf(`{"Header":{"context":%s},"Body":{%q:%s}}`, context, responseName, content))
+}
+
 // ReplyFault registers a SOAP fault sent back for requestName.
 func (s *Server) ReplyFault(requestName string, code string, reason string) {
 	s.ReplyRaw(requestName, http.StatusInternalServerError, FaultBody(code, reason))
@@ -140,6 +150,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		Name:       path.Base(r.URL.Path),
 		SOAPAction: r.Header.Get("SOAPAction"),
 		Body:       envelope.Body[path.Base(r.URL.Path)],
+		HTTPHeader: r.Header.Clone(),
 	}
 	if envelope.Header != nil {
 		call.Header = envelope.Header.Context

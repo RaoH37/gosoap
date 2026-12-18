@@ -81,7 +81,7 @@ func (connector *Connector) InvokeREST(ctx context.Context, request RESTRequest,
 			slog.String("body", redactBody(raw)))
 	}
 
-	return connector.send(ctx, request.Method, targetURL, body, request.Header, func(res *http.Response) error {
+	return connector.send(ctx, connector.timeout, request.Method, targetURL, body, request.Header, func(res *http.Response) error {
 		raw, err := io.ReadAll(connector.limitBody(res.Body))
 		if err != nil {
 			return fmt.Errorf("HTTP %d: failed to read response: %w", res.StatusCode, err)
