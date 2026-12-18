@@ -12,9 +12,11 @@ import (
 type RESTCall struct {
 	Method string
 	// Path is the escaped URL path of the request.
-	Path   string
-	Header http.Header
-	Body   []byte
+	Path string
+	// RawQuery is the encoded query of the request, without "?".
+	RawQuery string
+	Header   http.Header
+	Body     []byte
 }
 
 // AssertBody fails the test when the request body is not semantically equal
@@ -89,10 +91,11 @@ func (s *RESTServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	call := RESTCall{
-		Method: r.Method,
-		Path:   r.URL.EscapedPath(),
-		Header: r.Header.Clone(),
-		Body:   raw,
+		Method:   r.Method,
+		Path:     r.URL.EscapedPath(),
+		RawQuery: r.URL.RawQuery,
+		Header:   r.Header.Clone(),
+		Body:     raw,
 	}
 
 	s.mu.Lock()

@@ -111,6 +111,27 @@ resp, err := mbox.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 1000,
 Messages that left the folder are not returned: compare the ids of the folder
 (`ResultModeIDs`) to detect them. The server caps `limit` at 1000.
 
+### Downloads and uploads
+
+Message contents, attachments and uploads go through the REST servlets of the
+server, authenticated by the current token. Bodies are streamed: neither the
+client timeout nor `WithMaxResponseSize` apply, bound them with `WithContext`.
+
+```go
+eml, err := mbox.WithContext(ctx).GetMessageContent("280") // raw RFC 822
+if err != nil {
+	log.Fatal(err)
+}
+defer eml.Close()
+_, err = io.Copy(file, eml)
+
+part, err := mbox.GetAttachment("280", "2") // MimePart.Part
+// part.ContentType, part.ContentLength, part.Filename()
+
+aid, err := mbox.UploadFile("report.pdf", "application/pdf", file)
+msg.Attach = &zimbraMail.AttachmentsToSend{UploadIDs: aid}
+```
+
 ## Carbonio storage quotas
 
 Carbonio no longer enforces `zimbraMailQuota`: the quota of accounts and
