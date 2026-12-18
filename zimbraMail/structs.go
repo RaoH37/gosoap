@@ -604,6 +604,33 @@ type SendMsgResponse struct {
 	} `json:"SendMsgResponse"`
 }
 
+type SaveDraftRequest struct {
+	Content SaveDraftRequestContent `json:"SaveDraftRequest"`
+}
+
+type SaveDraftRequestContent struct {
+	Urn     string       `json:"_jsns"`
+	Message SaveDraftMsg `json:"m"`
+}
+
+// SaveDraftMsg is the draft saved by SaveDraftRequest: the same message as
+// SendMsgRequest (MsgToSend, whose DraftID is ignored here), plus the id of
+// the draft to replace.
+type SaveDraftMsg struct {
+	MsgToSend
+	// ID is the draft to replace, which keeps its id. The new content
+	// replaces the whole draft: recipients and attachments left out are
+	// removed. Leave it empty to create a draft.
+	ID string `json:"id,omitempty"`
+}
+
+type SaveDraftResponse struct {
+	Content struct {
+		// Messages holds the saved draft, in the Drafts folder.
+		Messages []MessageInfo `json:"m"`
+	} `json:"SaveDraftResponse"`
+}
+
 // ContactSpec describes a contact to create or modify ("cn" element).
 type ContactSpec struct {
 	// ID is the contact to modify (ModifyContactRequest).

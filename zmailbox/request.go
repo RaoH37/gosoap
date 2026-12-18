@@ -455,6 +455,24 @@ func (s *ZMailbox) SendMsgRequest(msg zimbraMail.MsgToSend, options func(*zimbra
 	return &resp, nil
 }
 
+// SaveDraftRequest saves msg as a draft in the Drafts folder, replacing the
+// draft msg.ID when it is set (the whole draft is then replaced). Attach
+// files with UploadFile and msg.Attach. The response holds the saved draft,
+// whose id is resp.Content.Messages[0].ID.
+func (s *ZMailbox) SaveDraftRequest(msg zimbraMail.SaveDraftMsg, options func(*zimbraMail.SaveDraftRequest)) (*zimbraMail.SaveDraftResponse, error) {
+	req, resp := zimbraMail.NewSaveDraftRequest(msg)
+
+	if options != nil {
+		options(req)
+	}
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
 // GetContactsRequest returns the contacts of the folder folderID, or of all
 // folders when it is empty. options, when not nil, can restrict the ids or
 // fields returned.

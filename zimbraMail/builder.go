@@ -169,6 +169,14 @@ func NewSendMsgRequest(msg MsgToSend) (*SendMsgRequest, SendMsgResponse) {
 	}, SendMsgResponse{}
 }
 
+// NewSaveDraftRequest saves msg as a draft, replacing the draft msg.ID when
+// it is set.
+func NewSaveDraftRequest(msg SaveDraftMsg) (*SaveDraftRequest, SaveDraftResponse) {
+	return &SaveDraftRequest{
+		Content: SaveDraftRequestContent{Urn: Urn, Message: msg},
+	}, SaveDraftResponse{}
+}
+
 // NewMsgToSend composes a message. The body is text, HTML, or both as a
 // multipart/alternative; an empty body part is left out.
 func NewMsgToSend(subject string, text string, html string, emails ...EmailAddress) MsgToSend {

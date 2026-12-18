@@ -618,6 +618,61 @@ func TestSendMsgRequest(t *testing.T) {
 	}
 }
 
+// TestSaveDraftRequest creates a draft with an uploaded attachment, then
+// replaces it; the replies are those of Carbonio CE 202610.
+func TestSaveDraftRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SaveDraftRequest", `{"m":[{"s":687,"d":1797617361000,"l":"6","cid":"-304","f":"sad","rev":3758,"id":"304",
+		"fr":"draft 1","su":"unittest.capture","e":[{"a":"unittest.capture@example.invalid","p":"unittest capture","t":"t"}],
+		"mp":[{"part":"TEXT","ct":"multipart/mixed","mp":[
+			{"part":"1","ct":"text/plain","s":7,"body":true,"content":"draft 1"},
+			{"part":"2","ct":"text/plain","s":13,"cd":"attachment","filename":"capture.txt"}]}]}]}`)
+
+	msg := zimbraMail.NewMsgToSend("unittest.capture", "draft 1", "",
+		zimbraMail.EmailAddress{Type: zimbraMail.EmailAddressTo, Address: "unittest.capture@example.invalid"})
+	msg.Attach = &zimbraMail.AttachmentsToSend{UploadIDs: "667eba23:ad8f92ed"}
+
+	resp, err := zm.SaveDraftRequest(zimbraMail.SaveDraftMsg{MsgToSend: msg}, nil)
+	if err != nil {
+		t.Fatalf("SaveDraftRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","m":{
+		"e":[{"t":"t","a":"unittest.capture@example.invalid"}],
+		"su":{"_content":"unittest.capture"},
+		"mp":[{"ct":"text/plain","content":{"_content":"draft 1"}}],
+		"attach":{"aid":"667eba23:ad8f92ed"}}}`)
+
+	if len(resp.Content.Messages) != 1 {
+		t.Fatalf("unexpected response: %+v", resp.Content)
+	}
+
+	draft := resp.Content.Messages[0]
+	if draft.ID != "304" || draft.FolderID != "6" || draft.Revision != 3758 || len(draft.Parts) != 1 || len(draft.Parts[0].Parts) != 2 ||
+		draft.Parts[0].Parts[1].Filename != "capture.txt" {
+		t.Errorf("unexpected draft: %+v", draft)
+	}
+
+	// Replacing the draft: its id is sent, and kept by the server.
+	srv.Reply("SaveDraftRequest", `{"m":[{"id":"304","l":"6","rev":3760,"su":"unittest.capture"}]}`)
+
+	resp, err = zm.SaveDraftRequest(zimbraMail.SaveDraftMsg{
+		ID:        "304",
+		MsgToSend: zimbraMail.NewMsgToSend("unittest.capture", "draft 2", ""),
+	}, nil)
+	if err != nil {
+		t.Fatalf("SaveDraftRequest (replace): %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","m":{"id":"304",
+		"su":{"_content":"unittest.capture"},
+		"mp":[{"ct":"text/plain","content":{"_content":"draft 2"}}]}}`)
+
+	if resp.Content.Messages[0].ID != "304" || resp.Content.Messages[0].Revision != 3760 {
+		t.Errorf("unexpected replaced draft: %+v", resp.Content.Messages[0])
+	}
+}
+
 func TestSendMsgRequestNoSave(t *testing.T) {
 	zm, srv := newTestMailbox(t)
 	srv.Reply("SendMsgRequest", `{}`)
