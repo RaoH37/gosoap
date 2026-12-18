@@ -116,6 +116,11 @@ func WithMaxResponseSize(maxBytes int64) ZAdminOption {
 	}
 }
 
+// WithRetryWaitingDuration sets the waiting duration between retries.
+//
+// Deprecated: the client never retries a call, so this option has no
+// effect. Retry in the application if needed: replaying a call that is not
+// idempotent, such as CreateAccountRequest, could duplicate its effect.
 func WithRetryWaitingDuration(duration time.Duration) ZAdminOption {
 	return func(client *ZAdmin) {
 		client.retryWaitingDuration = duration

@@ -71,14 +71,17 @@ type ZMailbox struct {
 	// safe while SetToken may run concurrently.
 	//
 	// Deprecated: use GetParsedToken, which is safe for concurrent use.
-	Token                *zimbraCommon.Token
-	url                  string
-	insecure             bool
-	id                   string
-	name                 string
-	password             string
-	domainKey            string
-	Debug                bool
+	Token     *zimbraCommon.Token
+	url       string
+	insecure  bool
+	id        string
+	name      string
+	password  string
+	domainKey string
+	Debug     bool
+	// RetryWaitingDuration is the waiting duration between retries.
+	//
+	// Deprecated: the client never retries a call, so it has no effect.
 	RetryWaitingDuration time.Duration
 	UserAgent            string
 	Timeout              time.Duration
