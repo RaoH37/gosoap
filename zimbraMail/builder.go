@@ -99,6 +99,27 @@ func NewCreateTagRequest(name string) (*CreateTagRequest, CreateTagResponse) {
 	}, CreateTagResponse{}
 }
 
+// NewTagActionRequest applies action to tags.
+func NewTagActionRequest(action TagActionSelector) (*TagActionRequest, TagActionResponse) {
+	return &TagActionRequest{
+		Content: TagActionRequestContent{Urn: Urn, Action: action},
+	}, TagActionResponse{}
+}
+
+// NewConvActionRequest applies action to conversations.
+func NewConvActionRequest(action ActionSelector) (*ConvActionRequest, ConvActionResponse) {
+	return &ConvActionRequest{
+		Content: ConvActionRequestContent{Urn: Urn, Action: action},
+	}, ConvActionResponse{}
+}
+
+// NewContactActionRequest applies action to contacts.
+func NewContactActionRequest(action ContactActionSelector) (*ContactActionRequest, ContactActionResponse) {
+	return &ContactActionRequest{
+		Content: ContactActionRequestContent{Urn: Urn, Action: action},
+	}, ContactActionResponse{}
+}
+
 // NewItemActionRequest applies action to items of any type.
 func NewItemActionRequest(action ActionSelector) (*ItemActionRequest, ItemActionResponse) {
 	return &ItemActionRequest{

@@ -457,6 +457,59 @@ func TestFolderActionRequest(t *testing.T) {
 	}
 }
 
+func TestTagActionRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("TagActionRequest", `{"action":{"id":"64","op":"rename"}}`)
+
+	resp, err := zm.TagActionRequest(zimbraMail.NewTagActionSelector(zimbraMail.ItemOperationRename, "64").WithName("Renamed"))
+	if err != nil {
+		t.Fatalf("TagActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","action":{"op":"rename","id":"64","name":"Renamed"}}`)
+
+	if resp.Content.Action.IDs != "64" || resp.Content.Action.Op != zimbraMail.ItemOperationRename {
+		t.Errorf("unexpected response: %+v", resp.Content.Action)
+	}
+}
+
+func TestConvActionRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ConvActionRequest", `{"action":{"id":"-300","op":"!read"}}`)
+
+	resp, err := zm.ConvActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationRead.Not(), "-300").WithConstraint("-tj"))
+	if err != nil {
+		t.Fatalf("ConvActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","action":{"op":"!read","id":"-300","tcon":"-tj"}}`)
+
+	if resp.Content.Action.IDs != "-300" || resp.Content.Action.Op != zimbraMail.ItemOperationRead.Not() {
+		t.Errorf("unexpected response: %+v", resp.Content.Action)
+	}
+}
+
+func TestContactActionRequest(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("ContactActionRequest", `{"action":{"id":"800","op":"update"}}`)
+
+	action := zimbraMail.NewContactActionSelector(zimbraMail.ItemOperationUpdate, "800").
+		WithFolder("7").
+		WithAttrs(zimbraCommon.AttrsNode{{Name: "company", Value: "Example"}})
+
+	resp, err := zm.ContactActionRequest(action)
+	if err != nil {
+		t.Fatalf("ContactActionRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","action":{"op":"update","id":"800","l":"7",`+
+		`"a":[{"n":"company","_content":"Example"}]}}`)
+
+	if resp.Content.Action.IDs != "800" || resp.Content.Action.Op != zimbraMail.ItemOperationUpdate {
+		t.Errorf("unexpected response: %+v", resp.Content.Action)
+	}
+}
+
 func TestCreateSearchFolderRequest(t *testing.T) {
 	zm, srv := newTestMailbox(t)
 	srv.Reply("CreateSearchFolderRequest", `{"search":[{"id":"500","name":"Unread","l":"1",`+
