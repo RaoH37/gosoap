@@ -410,6 +410,42 @@ func (s *ZMailbox) GetTagRequest() (*zimbraMail.GetTagResponse, error) {
 	return &resp, nil
 }
 
+// TagActionRequest applies action to tags (read, rename, color, delete,
+// update, retentionpolicy...). See zimbraMail.NewTagActionSelector.
+func (s *ZMailbox) TagActionRequest(action zimbraMail.TagActionSelector) (*zimbraMail.TagActionResponse, error) {
+	req, resp := zimbraMail.NewTagActionRequest(action)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ConvActionRequest applies action to conversations, that is to all their
+// messages (read, flag, move, trash, delete, spam, tag...).
+func (s *ZMailbox) ConvActionRequest(action zimbraMail.ActionSelector) (*zimbraMail.ConvActionResponse, error) {
+	req, resp := zimbraMail.NewConvActionRequest(action)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// ContactActionRequest applies action to contacts (move, trash, delete,
+// flag, tag, update...). See zimbraMail.NewContactActionSelector.
+func (s *ZMailbox) ContactActionRequest(action zimbraMail.ContactActionSelector) (*zimbraMail.ContactActionResponse, error) {
+	req, resp := zimbraMail.NewContactActionRequest(action)
+
+	if err := s.Connector.InvokeContext(s.context(), req, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
 // GetMsgRequest returns the message id, with its HTML body when there is
 // one. options, when not nil, can request headers, the raw content, mark it
 // as read...

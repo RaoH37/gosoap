@@ -124,3 +124,39 @@ func TestFolderRetentionPolicyAction(t *testing.T) {
 	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"retentionpolicy","id":"257","retentionPolicy":{`+
 		`"keep":{"policy":[{"type":"user","lifetime":"365d"}]},"purge":{}}}`)
 }
+
+func TestTagActionChaining(t *testing.T) {
+	a := zimbraMail.NewTagActionSelector(zimbraMail.ItemOperationUpdate, "64").
+		WithName("Renamed").
+		WithColor(4).
+		WithRGB("#00FF00")
+
+	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"update","id":"64","name":"Renamed","color":4,"rgb":"#00FF00"}`)
+}
+
+func TestTagActionByName(t *testing.T) {
+	a := zimbraMail.NewTagActionSelector(zimbraMail.ItemOperationDelete).WithTagNames("work")
+
+	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"delete","tn":"work"}`)
+}
+
+func TestTagRetentionPolicyAction(t *testing.T) {
+	a := zimbraMail.NewTagRetentionPolicyAction("64", zimbraMail.RetentionPolicy{
+		Purge: &zimbraMail.RetentionPolicyList{
+			Policies: []zimbraMail.Policy{{Type: zimbraMail.PolicyTypeUser, Lifetime: "30d"}},
+		},
+	})
+
+	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"retentionpolicy","id":"64","retentionPolicy":{`+
+		`"purge":{"policy":[{"type":"user","lifetime":"30d"}]}}}`)
+}
+
+func TestContactActionChaining(t *testing.T) {
+	a := zimbraMail.NewContactActionSelector(zimbraMail.ItemOperationUpdate, "800").
+		WithTagNames("work").
+		WithFlags("f").
+		WithAttrs(zimbraCommon.AttrsNode{{Name: "email", Value: "john@example.com"}})
+
+	testutil.AssertJSONEqual(t, marshal(t, a), `{"op":"update","id":"800","tn":"work","f":"f",`+
+		`"a":[{"n":"email","_content":"john@example.com"}]}`)
+}

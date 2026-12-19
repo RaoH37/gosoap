@@ -167,6 +167,55 @@ type FolderActionResponse struct {
 	} `json:"FolderActionResponse"`
 }
 
+// TagActionRequest applies an action to tags.
+type TagActionRequest struct {
+	Content TagActionRequestContent `json:"TagActionRequest"`
+}
+
+type TagActionRequestContent struct {
+	Urn    string            `json:"_jsns"`
+	Action TagActionSelector `json:"action"`
+}
+
+type TagActionResponse struct {
+	Content struct {
+		Action ActionResult `json:"action"`
+	} `json:"TagActionResponse"`
+}
+
+// ConvActionRequest applies an action to conversations, that is to all
+// their messages.
+type ConvActionRequest struct {
+	Content ConvActionRequestContent `json:"ConvActionRequest"`
+}
+
+type ConvActionRequestContent struct {
+	Urn    string         `json:"_jsns"`
+	Action ActionSelector `json:"action"`
+}
+
+type ConvActionResponse struct {
+	Content struct {
+		Action ActionResult `json:"action"`
+	} `json:"ConvActionResponse"`
+}
+
+// ContactActionRequest applies an action to contacts.
+type ContactActionRequest struct {
+	Content ContactActionRequestContent `json:"ContactActionRequest"`
+}
+
+type ContactActionRequestContent struct {
+	Urn    string                `json:"_jsns"`
+	Action ContactActionSelector `json:"action"`
+}
+
+type ContactActionResponse struct {
+	Content struct {
+		Action ActionResult `json:"action"`
+	} `json:"ContactActionResponse"`
+}
+
 type NoOpRequest struct {
 	Content NoOpRequestContent `json:"NoOpRequest"`
 }
@@ -314,6 +363,26 @@ type FolderActionSelector struct {
 	Grant *zimbraCommon.GrantNode `json:"grant,omitempty"`
 	// RetentionPolicy is the policy to set (retentionpolicy operation).
 	RetentionPolicy *RetentionPolicy `json:"retentionPolicy,omitempty"`
+}
+
+// TagActionSelector is the action of a TagActionRequest. It extends
+// ActionSelector with the tag-specific attributes. Build it with
+// NewTagActionSelector or NewTagRetentionPolicyAction.
+type TagActionSelector struct {
+	ActionSelector
+
+	// RetentionPolicy is the policy to set (retentionpolicy operation).
+	RetentionPolicy *RetentionPolicy `json:"retentionPolicy,omitempty"`
+}
+
+// ContactActionSelector is the action of a ContactActionRequest. It extends
+// ActionSelector with the contact fields. Build it with
+// NewContactActionSelector.
+type ContactActionSelector struct {
+	ActionSelector
+
+	// Attrs are the contact fields to set (update operation).
+	Attrs zimbraCommon.AttrsNode `json:"a,omitempty"`
 }
 
 // RetentionPolicy holds the keep and purge policies of a folder. An empty

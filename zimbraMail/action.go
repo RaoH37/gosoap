@@ -226,3 +226,121 @@ func (a FolderActionSelector) WithExcludeFreeBusy(exclude bool) FolderActionSele
 	a.ExcludeFreeBusy = &e
 	return a
 }
+
+// NewTagActionSelector returns a tag action applying op to the given tag
+// ids. Tags can be selected by name instead: pass no id and set the names
+// with WithTagNames.
+func NewTagActionSelector(op ItemOperation, ids ...string) TagActionSelector {
+	return TagActionSelector{ActionSelector: NewActionSelector(op, ids...)}
+}
+
+// NewTagRetentionPolicyAction sets the retention policy of the tag.
+func NewTagRetentionPolicyAction(tagID string, policy RetentionPolicy) TagActionSelector {
+	action := NewTagActionSelector(ItemOperationRetentionpolicy, tagID)
+	action.RetentionPolicy = &policy
+
+	return action
+}
+
+// The With* methods below shadow those of the embedded ActionSelector so that
+// chaining keeps a TagActionSelector.
+
+// WithConstraint sets the target constraint (tcon).
+func (a TagActionSelector) WithConstraint(constraint string) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithConstraint(constraint)
+	return a
+}
+
+// WithFolder sets the target folder id (l).
+func (a TagActionSelector) WithFolder(folderID string) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithFolder(folderID)
+	return a
+}
+
+// WithName sets the new name (rename and update operations).
+func (a TagActionSelector) WithName(name string) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithName(name)
+	return a
+}
+
+// WithFlags sets the flags (f). An empty string clears all the flags.
+func (a TagActionSelector) WithFlags(flags string) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithFlags(flags)
+	return a
+}
+
+// WithTagNames sets the tag names (tn). With no ids, they select the tags
+// the action applies to.
+func (a TagActionSelector) WithTagNames(names ...string) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithTagNames(names...)
+	return a
+}
+
+// WithColor sets the color index (0 to 9, 0 meaning no color).
+func (a TagActionSelector) WithColor(color int8) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithColor(color)
+	return a
+}
+
+// WithRGB sets the color as "#RRGGBB".
+func (a TagActionSelector) WithRGB(rgb string) TagActionSelector {
+	a.ActionSelector = a.ActionSelector.WithRGB(rgb)
+	return a
+}
+
+// NewContactActionSelector returns a contact action applying op to the given
+// contact ids. Contact fields can be set on the result with WithAttrs.
+func NewContactActionSelector(op ItemOperation, ids ...string) ContactActionSelector {
+	return ContactActionSelector{ActionSelector: NewActionSelector(op, ids...)}
+}
+
+// WithAttrs sets the contact fields to change (update operation).
+func (a ContactActionSelector) WithAttrs(attrs zimbraCommon.AttrsNode) ContactActionSelector {
+	a.Attrs = attrs
+	return a
+}
+
+// The With* methods below shadow those of the embedded ActionSelector so that
+// chaining keeps a ContactActionSelector.
+
+// WithConstraint sets the target constraint (tcon).
+func (a ContactActionSelector) WithConstraint(constraint string) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithConstraint(constraint)
+	return a
+}
+
+// WithFolder sets the target folder id (l).
+func (a ContactActionSelector) WithFolder(folderID string) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithFolder(folderID)
+	return a
+}
+
+// WithName sets the name (rename operations).
+func (a ContactActionSelector) WithName(name string) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithName(name)
+	return a
+}
+
+// WithFlags sets the flags (f). An empty string clears all the flags.
+func (a ContactActionSelector) WithFlags(flags string) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithFlags(flags)
+	return a
+}
+
+// WithTagNames sets the tag names (tn). No names clears all the tags.
+func (a ContactActionSelector) WithTagNames(names ...string) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithTagNames(names...)
+	return a
+}
+
+// WithColor sets the color index (0 to 9, 0 meaning no color).
+func (a ContactActionSelector) WithColor(color int8) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithColor(color)
+	return a
+}
+
+// WithRGB sets the color as "#RRGGBB".
+func (a ContactActionSelector) WithRGB(rgb string) ContactActionSelector {
+	a.ActionSelector = a.ActionSelector.WithRGB(rgb)
+	return a
+}
