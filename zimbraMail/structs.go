@@ -1,6 +1,8 @@
 package zimbraMail
 
 import (
+	"strings"
+
 	"github.com/RaoH37/gosoap/v2/zimbraCommon"
 )
 
@@ -554,6 +556,30 @@ type MessageInfo struct {
 	// SortField is the value the search results are sorted on (SearchRequest
 	// only).
 	SortField string `json:"sf,omitempty"`
+	// Headers holds the headers requested with GetMsgOptions.Headers or
+	// SearchRequestContent.Headers, by name as requested: a string, or a
+	// []any of strings for a repeated header. Headers missing from the
+	// message are absent. Use HeaderValues to read them. SearchRequest only
+	// returns them for the hits expanded by SearchRequestContent.Fetch.
+	// Carbonio was not seen returning the Cc header.
+	Headers map[string]any `json:"_attrs,omitempty"`
+}
+
+// HeaderValues returns the values of the header name, as returned in
+// Headers: none when it is absent, several for a repeated header. The name
+// is matched case-insensitively.
+func (m MessageInfo) HeaderValues(name string) []string {
+	if values := zimbraCommon.AttrValues(m.Headers, name); values != nil {
+		return values
+	}
+
+	for key := range m.Headers {
+		if strings.EqualFold(key, name) {
+			return zimbraCommon.AttrValues(m.Headers, key)
+		}
+	}
+
+	return nil
 }
 
 type GetMsgRequest struct {
