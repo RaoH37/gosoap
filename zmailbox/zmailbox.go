@@ -91,6 +91,7 @@ type ZMailbox struct {
 	maxResponseSize      int64
 	tlsConfig            *tls.Config
 	httpClient           *http.Client
+	proxy                func(*http.Request) (*url.URL, error)
 	session              *session.Session
 	ctx                  context.Context
 	soapSessionEnabled   bool
@@ -138,8 +139,14 @@ func (s *ZMailbox) BuildConnector() {
 
 	if s.httpClient != nil {
 		s.Connector.SetHTTPClient(s.httpClient)
-	} else if s.tlsConfig != nil {
-		s.Connector.SetTLSConfig(s.tlsConfig)
+	} else {
+		if s.proxy != nil {
+			s.Connector.SetProxy(s.proxy)
+		}
+
+		if s.tlsConfig != nil {
+			s.Connector.SetTLSConfig(s.tlsConfig)
+		}
 	}
 	s.session = session.New(s.Connector, "")
 

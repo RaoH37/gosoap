@@ -192,6 +192,21 @@ than 0, and `Unlimited()` is a distinct type. An HTTP error is returned as a
 `*cstorage.Error`. Note that the service answers 401 both to an invalid token
 and to an unknown account, and does not check that a COS exists.
 
+## HTTP proxy
+
+By default, the clients use the proxy set in the `HTTPS_PROXY`, `HTTP_PROXY`
+and `NO_PROXY` environment variables. `WithProxy` sets it explicitly, in
+`zadmin`, `zmailbox` and `cstorage`:
+
+```go
+proxyURL, _ := url.Parse("http://user:password@squid.example.com:3128")
+zm := zmailbox.New(serverURL, zmailbox.WithProxy(http.ProxyURL(proxyURL)), ...)
+```
+
+HTTPS requests are tunneled with `CONNECT`. Use `zimbraConnector.NoProxy` to
+connect directly whatever the environment. Only Basic proxy authentication is
+supported; for NTLM or Kerberos, pass a suitable client with `WithHTTPClient`.
+
 ## Errors
 
 A SOAP fault is returned as a `*zimbraConnector.Fault`. Use

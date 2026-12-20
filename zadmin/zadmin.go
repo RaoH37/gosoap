@@ -96,9 +96,21 @@ func WithTLSConfig(config *tls.Config) ZAdminOption {
 	}
 }
 
+// WithProxy sends the requests through the proxy returned by proxy, as
+// http.Transport.Proxy does: http.ProxyURL(u) for a fixed proxy such as
+// "http://user:password@squid.example.com:3128", or
+// zimbraConnector.NoProxy for direct connections. By default, the proxy is
+// read from the HTTPS_PROXY, HTTP_PROXY and NO_PROXY environment variables
+// (http.ProxyFromEnvironment). It is ignored when WithHTTPClient is used.
+func WithProxy(proxy func(*http.Request) (*url.URL, error)) ZAdminOption {
+	return func(client *ZAdmin) {
+		client.proxy = proxy
+	}
+}
+
 // WithHTTPClient makes the client send its requests with httpClient, used as
-// is: its transport and TLS settings replace those of WithInsecureMode and
-// WithTLSConfig. WithTimeout still applies to each call, through its context.
+// is: its transport, proxy and TLS settings replace those of WithProxy,
+// WithInsecureMode and WithTLSConfig. WithTimeout still applies to each call, through its context.
 // It lets the caller share a connection pool, use a proxy or close the idle
 // connections.
 func WithHTTPClient(httpClient *http.Client) ZAdminOption {
@@ -162,6 +174,7 @@ type ZAdmin struct {
 	maxResponseSize      int64
 	tlsConfig            *tls.Config
 	httpClient           *http.Client
+	proxy                func(*http.Request) (*url.URL, error)
 	retryWaitingDuration time.Duration
 	userAgent            string
 	timeout              time.Duration
@@ -200,8 +213,14 @@ func (s *ZAdmin) newConnector() *zimbraConnector.Connector {
 
 	if s.httpClient != nil {
 		connector.SetHTTPClient(s.httpClient)
-	} else if s.tlsConfig != nil {
-		connector.SetTLSConfig(s.tlsConfig)
+	} else {
+		if s.proxy != nil {
+			connector.SetProxy(s.proxy)
+		}
+
+		if s.tlsConfig != nil {
+			connector.SetTLSConfig(s.tlsConfig)
+		}
 	}
 
 	return connector
