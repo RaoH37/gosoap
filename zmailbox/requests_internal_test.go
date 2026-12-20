@@ -629,6 +629,32 @@ func TestGetMsgRequestOptions(t *testing.T) {
 		`{"_jsns":"urn:zimbraMail","m":{"id":"300","html":1,"read":1,"max":1024,"header":[{"n":"List-Id"}]}}`)
 }
 
+func TestGetMsgRequestHeaders(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("GetMsgRequest", `{"m":[{"id":"300","_attrs":{`+
+		`"To":"=?UTF-8?Q?Ren=C3=A9?= <rene@example.com>","Received":["from a","from b"]}}]}`)
+
+	resp, err := zm.GetMsgRequest("300", func(req *zimbraMail.GetMsgRequest) {
+		req.Content.Message.Headers = []zimbraMail.AttributeName{{Name: "To"}, {Name: "Cc"}, {Name: "Received"}}
+	})
+	if err != nil {
+		t.Fatalf("GetMsgRequest: %v", err)
+	}
+
+	m := resp.Content.Messages[0]
+	if to := m.HeaderValues("to"); len(to) != 1 || to[0] != "=?UTF-8?Q?Ren=C3=A9?= <rene@example.com>" {
+		t.Errorf("To = %q", to)
+	}
+
+	if received := m.HeaderValues("Received"); len(received) != 2 || received[1] != "from b" {
+		t.Errorf("Received = %q", received)
+	}
+
+	if cc := m.HeaderValues("Cc"); cc != nil {
+		t.Errorf("Cc = %q, want none", cc)
+	}
+}
+
 func TestMsgActionRequest(t *testing.T) {
 	zm, srv := newTestMailbox(t)
 	srv.Reply("MsgActionRequest", `{"action":{"id":"300,301","op":"spam"}}`)
@@ -1159,6 +1185,30 @@ func TestSearchRequestOptionsAndMessages(t *testing.T) {
 
 	if from := m.Addresses(zimbraMail.EmailAddressFrom); len(from) != 1 || from[0].Address != "alice@example.com" {
 		t.Errorf("from = %+v", from)
+	}
+}
+
+func TestSearchRequestFetchHeaders(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SearchRequest", `{"sortBy":"dateDesc","offset":0,"more":false,"m":[{"id":"300","ms":42,`+
+		`"_attrs":{"To":"bob@example.com","Cc":"carol@example.com"}}]}`)
+
+	resp, err := zm.SearchRequest([]string{zimbraMail.SearchTypeMessage}, 0, 100, "in:inbox", func(req *zimbraMail.SearchRequest) {
+		req.Content.ResultMode = zimbraMail.ResultModeModseq
+		req.Content.Fetch = zimbraMail.FetchAll
+		req.Content.MaxInlinedLength = 1
+		req.Content.Headers = []zimbraMail.AttributeName{{Name: "To"}, {Name: "Cc"}}
+	})
+	if err != nil {
+		t.Fatalf("SearchRequest: %v", err)
+	}
+
+	srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","types":"message","limit":100,"query":"in:inbox",`+
+		`"resultMode":"MODSEQ","header":[{"n":"To"},{"n":"Cc"}],"fetch":"all","max":1}`)
+
+	m := resp.Content.Messages[0]
+	if m.ModifiedSequence != 42 || m.HeaderValues("To")[0] != "bob@example.com" || m.HeaderValues("Cc")[0] != "carol@example.com" {
+		t.Errorf("unexpected message: %+v", m)
 	}
 }
 

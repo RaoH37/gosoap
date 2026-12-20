@@ -55,6 +55,21 @@ const (
 	RecipBoth = "2"
 )
 
+// Fetch values (fetch attribute of SearchRequest): which message hits are
+// expanded, that is returned with their MIME parts and requested headers.
+// A comma-separated list of item ids can also be given, to expand only
+// these hits.
+const (
+	FetchNone   = "none"
+	FetchFirst  = "first"
+	FetchHits   = "hits"
+	FetchAll    = "all"
+	FetchUnread = "unread"
+	// FetchUnreadFirst expands the unread hits, or the first one when none
+	// is unread.
+	FetchUnreadFirst = "unread-first"
+)
+
 type SearchRequest struct {
 	Content SearchRequestContent `json:"SearchRequest"`
 }
@@ -80,6 +95,12 @@ type SearchRequestContent struct {
 	Headers []AttributeName `json:"header,omitempty"`
 	// Recip is one of the Recip* values.
 	Recip string `json:"recip,omitempty"`
+	// Fetch is one of the Fetch* values, or item ids. Requested Headers
+	// are only returned for the expanded hits.
+	Fetch string `json:"fetch,omitempty"`
+	// MaxInlinedLength truncates the body content of the expanded hits to
+	// this many bytes.
+	MaxInlinedLength int `json:"max,omitzero"`
 }
 
 // InFolderQuery returns a search query matching the items of any of the
