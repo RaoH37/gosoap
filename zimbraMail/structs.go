@@ -643,6 +643,23 @@ type SendMsgRequestContent struct {
 	Message MsgToSend `json:"m"`
 	// NoSave does not save a copy in the Sent folder.
 	NoSave *zimbraCommon.ZBool `json:"noSave,omitempty"`
+	// SendUID lets the server ignore a new send of the same message, such as
+	// a retry after a lost response: it then answers with the result of the
+	// first send instead of sending the message again. The id must be the
+	// same from one attempt to the next and unique per message. Leave it
+	// empty to send unconditionally.
+	//
+	// Checked on Carbonio CE: two identical sends with the same id deliver a
+	// single message, and both responses hold the same saved message id.
+	//
+	// According to the Zimbra source (SendMsg.java), the server remembers
+	// the last 5 send ids of each mailbox, in memory: an id is forgotten
+	// after 5 other sends with an id from the same mailbox, or when the
+	// mailbox server restarts, but not after a delay. A retry received
+	// while the first send is still in progress waits up to 4 seconds, then
+	// fails with the fault code mail.SENDING_MESSAGE_IN_PENDING_STATE_TRY_AGAIN.
+	// With NoSave, the response to a duplicate holds no message id.
+	SendUID string `json:"suid,omitempty"`
 }
 
 // MsgToSend is the message composed by SendMsgRequest. Build it with

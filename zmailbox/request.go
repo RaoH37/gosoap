@@ -476,7 +476,10 @@ func (s *ZMailbox) MsgActionRequest(action zimbraMail.ActionSelector) (*zimbraMa
 }
 
 // SendMsgRequest sends msg (see zimbraMail.NewMsgToSend). options, when not
-// nil, can for example disable the copy in the Sent folder.
+// nil, can for example disable the copy in the Sent folder or set a send id
+// so that a retry does not send the message twice:
+//
+//	zm.SendMsgRequest(msg, func(r *zimbraMail.SendMsgRequest) { r.Content.SendUID = uid })
 func (s *ZMailbox) SendMsgRequest(msg zimbraMail.MsgToSend, options func(*zimbraMail.SendMsgRequest)) (*zimbraMail.SendMsgResponse, error) {
 	req, resp := zimbraMail.NewSendMsgRequest(msg)
 
