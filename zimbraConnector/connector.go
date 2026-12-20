@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"sync"
@@ -37,6 +39,11 @@ type Connector struct {
 	// insecure is the InsecureSkipVerify given to NewConnector, restored by
 	// SetTLSConfig(nil) and SetHTTPClient(nil).
 	insecure bool
+	// transportMu guards tlsConfig and proxy, the settings of the default
+	// client rebuilt by SetTLSConfig and SetProxy.
+	transportMu sync.Mutex
+	tlsConfig   *tls.Config
+	proxy       func(*http.Request) (*url.URL, error)
 	// Debug enables the traces of SOAP requests, responses and faults. They
 	// are written at the debug level on the logger set with SetLogger, or on
 	// stdout when none was set. Secrets (passwords, tokens, preauth and
@@ -73,19 +80,69 @@ func NewConnector(url string, insecure bool, userAgent string, debug bool, timeo
 // are a copy of config, for example to trust an internal certificate
 // authority with RootCAs while keeping the certificate verification. It
 // replaces the insecure flag given to NewConnector; a nil config restores
-// the default client.
+// it. The proxy set with SetProxy is kept, and the client set with
+// SetHTTPClient is replaced.
 func (connector *Connector) SetTLSConfig(config *tls.Config) {
-	if config == nil {
-		config = &tls.Config{InsecureSkipVerify: connector.insecure}
-	} else {
+	connector.transportMu.Lock()
+	defer connector.transportMu.Unlock()
+
+	if config != nil {
 		config = config.Clone()
 	}
 
+	connector.tlsConfig = config
+	connector.storeDefaultClient()
+}
+
+// SetProxy makes the connector use a new HTTP client sending its requests
+// through the proxy returned by proxy, as http.Transport.Proxy does: for
+// example http.ProxyURL(u) for a fixed proxy, or NoProxy for direct
+// connections. HTTPS requests are tunneled with CONNECT, and the proxy
+// credentials can be given in the URL ("http://user:password@host:3128").
+// A nil proxy restores the default, http.ProxyFromEnvironment, which reads
+// the HTTPS_PROXY, HTTP_PROXY and NO_PROXY environment variables. The TLS
+// settings set with SetTLSConfig are kept, and the client set with
+// SetHTTPClient is replaced.
+func (connector *Connector) SetProxy(proxy func(*http.Request) (*url.URL, error)) {
+	connector.transportMu.Lock()
+	defer connector.transportMu.Unlock()
+
+	connector.proxy = proxy
+	connector.storeDefaultClient()
+}
+
+// NoProxy is a proxy function for SetProxy that connects directly, whatever
+// the environment variables.
+func NoProxy(*http.Request) (*url.URL, error) {
+	return nil, nil
+}
+
+// storeDefaultClient builds the default client from tlsConfig and proxy. The
+// caller must hold transportMu.
+func (connector *Connector) storeDefaultClient() {
+	config := connector.tlsConfig
+	if config == nil {
+		config = &tls.Config{InsecureSkipVerify: connector.insecure}
+	}
+
+	proxy := connector.proxy
+	if proxy == nil {
+		proxy = http.ProxyFromEnvironment
+	}
+
+	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+
+	// Same settings as http.DefaultTransport, except the connection pool.
 	transport := &http.Transport{
-		TLSClientConfig:     config,
-		MaxIdleConns:        100,
-		MaxIdleConnsPerHost: 20,
-		IdleConnTimeout:     90 * time.Second,
+		Proxy:                 proxy,
+		DialContext:           dialer.DialContext,
+		TLSClientConfig:       config,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   20,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
 	}
 
 	// No http.Client.Timeout: the connector timeout is applied to each call
@@ -94,9 +151,10 @@ func (connector *Connector) SetTLSConfig(config *tls.Config) {
 }
 
 // SetHTTPClient makes the connector send its requests with client, which is
-// used as is: its transport and TLS settings replace those of the connector.
-// The connector timeout still applies to each call, through its context. A
-// nil client restores the default one.
+// used as is: its transport, proxy and TLS settings replace those of the
+// connector. The connector timeout still applies to each call, through its
+// context. A nil client restores the default one, with the default TLS
+// settings and the proxy set with SetProxy.
 func (connector *Connector) SetHTTPClient(client *http.Client) {
 	if client == nil {
 		connector.SetTLSConfig(nil)
