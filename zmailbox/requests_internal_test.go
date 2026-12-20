@@ -752,6 +752,34 @@ func TestSaveDraftRequest(t *testing.T) {
 	}
 }
 
+// TestSendMsgRequestSendUID sends the same message twice with the same send
+// id, as a retry after a lost response would: the server answers the
+// duplicate with the id of the first send.
+func TestSendMsgRequestSendUID(t *testing.T) {
+	zm, srv := newTestMailbox(t)
+	srv.Reply("SendMsgRequest", `{"m":[{"id":"701"}]}`)
+
+	msg := zimbraMail.NewMsgToSend("Hello", "Hi", "",
+		zimbraMail.EmailAddress{Type: zimbraMail.EmailAddressTo, Address: "a@example.com"})
+	withUID := func(req *zimbraMail.SendMsgRequest) { req.Content.SendUID = "3f2c9e1a-uid" }
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		resp, err := zm.SendMsgRequest(msg, withUID)
+		if err != nil {
+			t.Fatalf("SendMsgRequest (attempt %d): %v", attempt, err)
+		}
+
+		srv.LastCall(t).AssertBody(t, `{"_jsns":"urn:zimbraMail","suid":"3f2c9e1a-uid","m":{
+			"e":[{"t":"t","a":"a@example.com"}],
+			"su":{"_content":"Hello"},
+			"mp":[{"ct":"text/plain","content":{"_content":"Hi"}}]}}`)
+
+		if len(resp.Content.Messages) != 1 || resp.Content.Messages[0].ID != "701" {
+			t.Errorf("attempt %d: unexpected response: %+v", attempt, resp.Content)
+		}
+	}
+}
+
 func TestSendMsgRequestNoSave(t *testing.T) {
 	zm, srv := newTestMailbox(t)
 	srv.Reply("SendMsgRequest", `{}`)

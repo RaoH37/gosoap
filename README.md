@@ -165,6 +165,24 @@ aid, err := mbox.UploadFile("report.pdf", "application/pdf", file)
 msg.Attach = &zimbraMail.AttachmentsToSend{UploadIDs: aid}
 ```
 
+### Sending without duplicates
+
+A send whose response is lost (connection cut after the server sent the
+message) is not safe to replay: the recipient could get the message twice.
+Set a send id, stable from one attempt to the next and unique per message; the
+server then answers a retry with the result of the first send instead of
+sending the message again:
+
+```go
+resp, err := mbox.SendMsgRequest(msg, func(r *zimbraMail.SendMsgRequest) {
+	r.Content.SendUID = uid // e.g. the id of the message in the outbox
+})
+```
+
+The server only remembers the last 5 send ids of each mailbox, in memory (they
+are lost when it restarts): retry before 5 other messages are sent with a send
+id.
+
 ## Carbonio storage quotas
 
 Carbonio no longer enforces `zimbraMailQuota`: the quota of accounts and

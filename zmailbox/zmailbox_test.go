@@ -935,6 +935,83 @@ func TestSendMsgToSelf(t *testing.T) {
 	}
 }
 
+// TestSendMsgSendUID sends the same message twice with the same send id, as
+// a retry after a lost response would: the server must deliver it once and
+// answer both sends with the same saved message.
+func TestSendMsgSendUID(t *testing.T) {
+	zcs := newTestMailbox(t)
+
+	info, err := zcs.GetInfoRequest(zimbraCommon.StringList{}, zimbraAccount.InfoSectionList{zimbraAccount.InfoSectionAttrs})
+	if err != nil {
+		t.Fatalf("GetInfoRequest: %v", err)
+	}
+
+	subject := testPrefix + randString(6)
+	msg := zimbraMail.NewMsgToSend(subject, "Unit test body", "",
+		zimbraMail.EmailAddress{Type: zimbraMail.EmailAddressTo, Address: info.Content.Name})
+	withUID := func(req *zimbraMail.SendMsgRequest) { req.Content.SendUID = subject }
+
+	var sentIDs []string
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		resp, err := zcs.SendMsgRequest(msg, withUID)
+		if err != nil {
+			t.Fatalf("SendMsgRequest (attempt %d): %v", attempt, err)
+		}
+
+		if len(resp.Content.Messages) != 1 || resp.Content.Messages[0].ID == "" {
+			t.Fatalf("attempt %d: no saved message in response: %+v", attempt, resp.Content)
+		}
+
+		sentIDs = append(sentIDs, resp.Content.Messages[0].ID)
+	}
+
+	t.Cleanup(func() {
+		if _, err := zcs.MsgActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, sentIDs[0])); err != nil {
+			t.Errorf("cleanup sent message: %v", err)
+		}
+	})
+
+	if sentIDs[0] != sentIDs[1] {
+		t.Errorf("saved message ids = %v, want the same id twice", sentIDs)
+	}
+
+	// Delivery is asynchronous: wait for the first copy, then leave time for
+	// a second one to arrive.
+	var ids []string
+
+	search := func() {
+		resp, err := zcs.SearchRequest([]string{"message"}, 0, 10, `in:inbox subject:"`+subject+`"`)
+		if err != nil {
+			t.Fatalf("SearchRequest: %v", err)
+		}
+
+		ids = ids[:0]
+		for _, m := range resp.Content.Messages {
+			ids = append(ids, m.ID)
+		}
+	}
+
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline) && len(ids) == 0; time.Sleep(time.Second) {
+		search()
+	}
+
+	if len(ids) == 0 {
+		t.Fatalf("message %q not delivered within 30s", subject)
+	}
+
+	time.Sleep(10 * time.Second)
+	search()
+
+	if len(ids) != 1 {
+		t.Errorf("received %d messages, want 1", len(ids))
+	}
+
+	if _, err := zcs.MsgActionRequest(zimbraMail.NewActionSelector(zimbraMail.ItemOperationDelete, ids...)); err != nil {
+		t.Errorf("cleanup received messages: %v", err)
+	}
+}
+
 func TestContactLifecycle(t *testing.T) {
 	zcs := newTestMailbox(t)
 
